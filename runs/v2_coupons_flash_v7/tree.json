@@ -1,0 +1,96 @@
+{
+  "winner_node_id": "09",
+  "metric": "accuracy",
+  "nodes": [
+    {
+      "node_id": "00",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "CatBoost",
+      "status": "ok",
+      "cv_score": 0.7618015176899576,
+      "orig_val_score": 0.7605911330049261
+    },
+    {
+      "node_id": "01",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "LightGBM",
+      "status": "ok",
+      "cv_score": 0.7512565290233567,
+      "orig_val_score": 0.7566502463054188
+    },
+    {
+      "node_id": "02",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "XGBoost",
+      "status": "ok",
+      "cv_score": 0.7549029269734897,
+      "orig_val_score": 0.7605911330049261
+    },
+    {
+      "node_id": "03",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "ExtraTrees/HistGradientBoosting",
+      "status": "ok",
+      "cv_score": 0.7446535921947374,
+      "orig_val_score": 0.7443349753694581
+    },
+    {
+      "node_id": "04",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "PyTorch Tabular ResNet/MLP",
+      "status": "ok",
+      "cv_score": 0.7392332709175126,
+      "orig_val_score": 0.7438423645320197
+    },
+    {
+      "node_id": "05",
+      "phase": "improve",
+      "parent_id": "00",
+      "family": "CatBoost",
+      "status": "ok",
+      "cv_score": 0.7590420814033705,
+      "orig_val_score": 0.7536945812807881
+    },
+    {
+      "node_id": "06",
+      "phase": "improve",
+      "parent_id": "00",
+      "family": "CatBoost",
+      "status": "ok",
+      "cv_score": 0.7637725436089484,
+      "orig_val_score": 0.7556650246305419
+    },
+    {
+      "node_id": "07",
+      "phase": "improve",
+      "parent_id": "06",
+      "family": "CatBoost+XGBoost blend",
+      "status": "ok",
+      "cv_score": 0.7631812358332513,
+      "orig_val_score": 0.7536945812807881
+    },
+    {
+      "node_id": "08",
+      "phase": "ensemble",
+      "parent_id": "06,07,02,01,03,04",
+      "family": "ensemble",
+      "status": "ok",
+      "cv_score": 0.7639696462008475,
+      "orig_val_score": 0.7635467980295566
+    },
+    {
+      "node_id": "09",
+      "phase": "ensemble",
+      "parent_id": "00,01,02,03,04,05,06,07",
+      "family": "ensemble",
+      "status": "ok",
+      "cv_score": 0.7639696462008475,
+      "orig_val_score": 0.7620689655172413
+    }
+  ]
+}

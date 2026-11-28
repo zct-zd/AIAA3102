@@ -1,0 +1,30 @@
+{
+  "summary": "Tabular binary classification (accept_coupon, accuracy) with 10,147 dev rows, 21 mixed numeric/ordinal/categorical features, 5-fold stratified_group_kfold. Plan uses dual views: (a) numeric/ordinal parsed fields including temperature, hour-of-day, expiration hours, ordinal bucket ranks for income/frequency fields, GEQ/direction flags, plus cyclic time; (b) raw categorical strings with explicit missing category, frequency/count encodings, and strictly inner-fold smoothed OOF target encoding for high-cardinality fields. Shared engineered interactions include coupon×expiration, time×coupon, direction/distance flag combinations, occupation×income, has_children×maritalStatus, and frequency-bucket crosses. Paradigms are ordered fast high-ROI GBDTs first, then diverse tree ensembles, then a compact PyTorch tabular ResNet/MLP with categorical embeddings, respecting the busy A40s (99% util, ~7.2GB free) via small batches, no_grad/bf16 where useful, gradient accumulation, and empty_cache after folds.",
+  "paradigms": [
+    {
+      "family": "CatBoost",
+      "strategy": "Priority 1 fast strong baseline. Build dual feature view: numeric temperature, parsed time hour + sin/cos, expiration hours, ordinal ranks for age/income/Bar/CoffeeHouse/CarryAway/RestaurantLessThan20/Restaurant20To50, binary GEQ/direction flags; raw categorical strings for coupon, time, expiration, gender, maritalStatus, has_children, education, occupation, income, frequency buckets, with 'missing' category for NaNs. Add fold-safe frequency/count encodings and explicit 2-way interaction categoricals (coupon×expiration, time×coupon, occupation×income, direction_same+direction_opp combo, frequency bucket crosses). Use CatBoostClassifier with loss_function='Logloss', eval_metric='Accuracy', cat_features=native categorical columns, max_ctr_complexity=4, one_hot_max_size modest, depth 6-8, learning_rate 0.05, early stopping on fold validation. Fit strictly per fold; no train-row target encoding leakage. Tune decision threshold on OOF predictions for accuracy. Target <120s.",
+      "priority": 1
+    },
+    {
+      "family": "LightGBM",
+      "strategy": "Priority 2 diverse GBDT with native pandas Categorical dtype; never coerce original categoricals with pd.to_numeric. Use same dual-view engineered table plus fold-safe smoothed inner-KFold OOF target encoding for occupation, income, coupon×expiration, time×coupon, and occupation×income, with smoothing prior and unseen-category fallback. Include frequency/count features and ordinal numeric ranks. LightGBMClassifier with objective='binary', metric='binary_error', num_leaves 31-63, learning_rate 0.03-0.05, feature_fraction 0.8, bagging_fraction 0.8, min_data_in_leaf 20-50, early stopping. Compute TE inside each outer training fold using an inner 5-fold split only, then apply to validation fold. Tune threshold on OOF accuracy.",
+      "priority": 2
+    },
+    {
+      "family": "XGBoost",
+      "strategy": "Priority 3 boosted-tree diversity with multi-seed fold bagging. Use tree_method='hist', enable_categorical=True with pandas category dtype for raw categorical fields, plus ordinal numeric features and label-free count/frequency encodings. Add inner-OOF smoothed target encoding as numeric columns for high-cardinality interactions. Train 3 seeds per fold with colsample_bytree 0.8, subsample 0.8, max_depth 5-7, learning_rate 0.03-0.05, early stopping; average probabilities across seeds and folds. Tune global threshold on OOF for accuracy. Keep n_jobs reasonable given 256 CPUs and memory headroom.",
+      "priority": 3
+    },
+    {
+      "family": "ExtraTrees/HistGradientBoosting",
+      "strategy": "Priority 4 non-boosting tree diversity for decorrelation. Train ExtraTreesClassifier and HistGradientBoostingClassifier on a fully numeric matrix: ordinal ranks, parsed numeric time/temperature/expiration, binary flags, one-hot low-cardinality categoricals or native categorical support where available, rich frequency/count encodings, and inner-OOF smoothed target encoding for occupation/income/interactions. ExtraTrees with 500-1000 trees, max_features='sqrt', min_samples_leaf 2-5; HistGradientBoosting with categorical_features for low-cardinality fields, max_iter with early stopping. Average or select by fold OOF accuracy; tune threshold.",
+      "priority": 4
+    },
+    {
+      "family": "PyTorch Tabular ResNet/MLP",
+      "strategy": "Priority 5 deep tabular diversity. Learned embeddings for all categorical fields (including missing category and binned interaction tokens), standardized numeric/ordinal features with missing indicators, and optional count/TE numerics. Compact residual MLP/ResNet: embedding dims 8-32, 3 residual blocks with BatchNorm/LayerNorm, dropout 0.1-0.3, AdamW + cosine LR, early stopping on fold validation accuracy. Given A40s at 99% util and only ~7.2GB free, use micro-batch 256-512 with gradient accumulation, bf16 autocast where supported, single GPU attempt with CPU fallback, 1 seed/fold, and torch.cuda.empty_cache() after each fold. Produce OOF probabilities, average with other paradigms, and tune final threshold on OOF accuracy.",
+      "priority": 5
+    }
+  ]
+}

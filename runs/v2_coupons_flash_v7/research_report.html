@@ -1,0 +1,739 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><title>SuperAgent v2.0 Research Report</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:40px auto;padding:0 24px;background:#f7f7f2;color:#1f2928}table{width:100%;border-collapse:collapse;background:#fff;margin:20px 0}th,td{padding:8px 10px;border-bottom:1px solid #ddd;text-align:left}details{background:#fff;border:1px solid #ddd;padding:12px 16px;margin:10px 0}summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;background:#f3f4f6;padding:10px}</style><h1>SuperAgent v2.0 Research Report</h1><p><strong>Final designated-test accuracy: 0.777690.</strong></p><p>Selected: <code>09</code> (ensemble) · accuracy = <strong>0.763970</strong> · Run cost = <strong>RMB 1.135948</strong> (22 calls)</p><h2>Leaderboard</h2><table><thead><tr><th>Node</th><th>Phase</th><th>Parent</th><th>Family</th><th>Status</th><th>CV</th><th>Orig Val</th><th>LogLoss</th><th>Sec</th></tr></thead><tbody><tr><td>00</td><td>draft</td><td>root</td><td>CatBoost</td><td>ok</td><td>0.761802</td><td>0.760591</td><td>0.5040</td><td>31.0</td></tr><tr><td>01</td><td>draft</td><td>root</td><td>LightGBM</td><td>ok</td><td>0.751257</td><td>0.756650</td><td>0.5189</td><td>10.8</td></tr><tr><td>02</td><td>draft</td><td>root</td><td>XGBoost</td><td>ok</td><td>0.754903</td><td>0.760591</td><td>0.5107</td><td>17.3</td></tr><tr><td>03</td><td>draft</td><td>root</td><td>ExtraTrees/HistGradientBoosting</td><td>ok</td><td>0.744654</td><td>0.744335</td><td>0.5266</td><td>19.5</td></tr><tr><td>04</td><td>draft</td><td>root</td><td>PyTorch Tabular ResNet/MLP</td><td>ok</td><td>0.739233</td><td>0.743842</td><td>0.6196</td><td>30.5</td></tr><tr><td>05</td><td>improve</td><td>00</td><td>CatBoost</td><td>ok</td><td>0.759042</td><td>0.753695</td><td>0.4952</td><td>298.5</td></tr><tr><td>06</td><td>improve</td><td>00</td><td>CatBoost</td><td>ok</td><td>0.763773</td><td>0.755665</td><td>0.4930</td><td>319.0</td></tr><tr><td>07</td><td>improve</td><td>06</td><td>CatBoost+XGBoost blend</td><td>ok</td><td>0.763181</td><td>0.753695</td><td>0.4930</td><td>276.9</td></tr><tr><td>08</td><td>ensemble</td><td>06,07,02,01,03,04</td><td>ensemble</td><td>ok</td><td>0.763970</td><td>0.763547</td><td>0.4931</td><td>22.5</td></tr><tr><td>09</td><td>ensemble</td><td>00,01,02,03,04,05,06,07</td><td>ensemble</td><td>ok</td><td>0.763970</td><td>0.762069</td><td>0.4911</td><td>1.6</td></tr></tbody></table><h2>Node Details</h2><details><summary>00 · CatBoost · ok</summary><p><strong>Reason:</strong> Tabular binary classification with mixed categorical/ordinal fields; CatBoost handles native categoricals well and gives a fast, strong accuracy baseline without leakage.</p><p><strong>Hypothesis:</strong> CatBoost with native categorical handling, engineered ordinal/time/expiration features, frequency encodings, and 2-way categorical interactions fit per fold will deliver strong accuracy on accept_coupon.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2907,
+        1472
+      ],
+      [
+        945,
+        4823
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1730,
+        &quot;acc&quot;: 0.5948
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 4212,
+        &quot;acc&quot;: 0.7037
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4205,
+        &quot;acc&quot;: 0.8887
+      }
+    ]
+  },
+  &quot;comparison&quot;: {},
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>01 · LightGBM · ok</summary><p><strong>Reason:</strong> LightGBM provides diverse GBDT family from CatBoost baseline; native categorical dtype preserves raw string semantics while inner-OOF target encoding adds high-cardinality signal without leakage.</p><p><strong>Hypothesis:</strong> LightGBM with native pandas Categorical handling, ordinal ranks, frequency encodings, and inner-5-fold smoothed OOF target encoding for occupation/income/coupon×expiration/time×coupon will match or beat CatBoost baseline on accuracy.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2900,
+        1479
+      ],
+      [
+        1045,
+        4723
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1589,
+        &quot;acc&quot;: 0.5563
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 3954,
+        &quot;acc&quot;: 0.6965
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4604,
+        &quot;acc&quot;: 0.8656
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 517,
+      &quot;introduced_errors&quot;: 624,
+      &quot;net_gain_rows&quot;: -107,
+      &quot;oof_prob_corr&quot;: 0.9117
+    }
+  },
+  &quot;debug_history&quot;: [
+    {
+      &quot;attempt&quot;: 0,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_01/solution.py\&quot;, line 87, in build_features\n    X_tr[c] = pd.Categorical(X_tr[c].astype(str), categories=cats)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/arrays/categorical.py\&quot;, line 395, in __init__\n    dtype = CategoricalDtype._from_values_or_dtype(\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/dtypes.py\&quot;, line 351, in _from_values_or_dtype\n    dtype = CategoricalDtype(categories, ordered)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/dtypes.py\&quot;, line 234, in __init__\n    self._finalize(categories, ordered, fastpath=False)\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/dtypes.py\&quot;, line 391, in _finalize\n    categories = self.validate_categories(categories, fastpath=fastpath)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/dtypes.py\&quot;, line 588, in validate_categories\n    raise ValueError(\&quot;Categorical categories cannot be null\&quot;)\nValueError: Categorical categories cannot be null\n&quot;
+    },
+    {
+      &quot;attempt&quot;: 1,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/engine.py\&quot;, line 296, in train\n    booster = Booster(params=params, train_set=train_set)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 3758, in __init__\n    train_set.construct()\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 2574, in construct\n    self._lazy_init(\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 2101, in _lazy_init\n    data, feature_name, categorical_feature, self.pandas_categorical = _data_from_pandas(\n                                                                       ^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 795, in _data_from_pandas\n    _pandas_to_numpy(data, target_dtype=target_dtype),\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 739, in _pandas_to_numpy\n    _check_for_bad_pandas_dtypes(data.dtypes)\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/lightgbm/basic.py\&quot;, line 730, in _check_for_bad_pandas_dtypes\n    raise ValueError(\nValueError: pandas dtypes must be int, float or bool.\nFields with bad pandas dtypes: temperature: object, age: str\n&quot;
+    },
+    {
+      &quot;attempt&quot;: 2,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;s.hashtable.PyObjectHashTable.get_item\n  File \&quot;pandas/_libs/hashtable_class_helper.pxi\&quot;, line 7676, in pandas._libs.hashtable.PyObjectHashTable.get_item\nKeyError: &#x27;income&#x27;\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_01/solution.py\&quot;, line 273, in &lt;module&gt;\n    main()\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_01/solution.py\&quot;, line 191, in main\n    X_tr, (X_va,), feat_cols, cats, stats = build_features(tr_df, [va_df], y_tr, seed=args.seed)\n                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_01/solution.py\&quot;, line 90, in build_features\n    tr_te, mapping, prior = fit_te(tr, col, y_tr, seed=seed)\n                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_01/solution.py\&quot;, line 61, in fit_te\n    vals = _safe_str(train_df[col]).values\n                     ~~~~~~~~^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/frame.py\&quot;, line 4378, in __getitem__\n    indexer = self.columns.get_loc(key)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/indexes/base.py\&quot;, line 3648, in get_loc\n    raise KeyError(key) from err\nKeyError: &#x27;income&#x27;\n&quot;
+    }
+  ]
+}</pre></details><details><summary>02 · XGBoost · ok</summary><p><strong>Reason:</strong> Diverse tree-based paradigm assigned is XGBoost; needs hist tree_method with native categorical support, inner-KFold OOF smoothed target encoding computed strictly on outer-train rows, ordinal/time/cyclic features, and multi-seed fold bagging. Threshold tuning on OOF for accuracy. Follows pandas 3.0 dtype rule via select_dtypes(include=[&#x27;object&#x27;,&#x27;string&#x27;,&#x27;category&#x27;]) and casts to pandas category aligned per fold.</p><p><strong>Hypothesis:</strong> XGBoost with enable_categorical plus carefully smoothed inner-OOF target encoding for high-cardinality fields (occupation, income, coupon×expiration, time×coupon, occupation×income) and multi-seed fold averaging will decorrelate from CatBoost/LightGBM errors and improve accuracy after OOF threshold tuning, while remaining within ~120s budget on 8 threads.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2927,
+        1452
+      ],
+      [
+        1035,
+        4733
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1675,
+        &quot;acc&quot;: 0.5582
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 4116,
+        &quot;acc&quot;: 0.7026
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4356,
+        &quot;acc&quot;: 0.8799
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 474,
+      &quot;introduced_errors&quot;: 544,
+      &quot;net_gain_rows&quot;: -70,
+      &quot;oof_prob_corr&quot;: 0.9272
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 306,
+      &quot;introduced_errors&quot;: 269,
+      &quot;net_gain_rows&quot;: 37,
+      &quot;oof_prob_corr&quot;: 0.9767
+    }
+  },
+  &quot;debug_history&quot;: [
+    {
+      &quot;attempt&quot;: 0,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;Train failed: Traceback (most recent call last):\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_02/solution.py\&quot;, line 266, in &lt;module&gt;\n    main()\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_02/solution.py\&quot;, line 174, in main\n    tr_e, va_e = add_te(tr_df, va_df, y_tr, TE_COLS, seed=s + int(fold_id))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_02/solution.py\&quot;, line 87, in add_te\n    oof[iva] = s_tr.map(enc).fillna(global_mean).values[iva] if False else pd.Series(va_vals[iva]).map(enc).fillna(global_mean).values\n                                                                                     ~~~~~~~^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/arrays/arrow/array.py\&quot;, line 763, in __getitem__\n    return self.take(item)\n           ^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/arrays/arrow/array.py\&quot;, line 1615, in take\n    raise IndexError(\&quot;out of bounds value in &#x27;indices&#x27;.\&quot;)\nIndexError: out of bounds value in &#x27;indices&#x27;.\n&quot;
+    }
+  ]
+}</pre></details><details><summary>03 · ExtraTrees/HistGradientBoosting · ok</summary><p><strong>Reason:</strong> Priority 4 non-boosting tree diversity; ExtraTrees + HistGradientBoosting on a fully numeric engineered matrix for decorrelation from CatBoost/LightGBM/XGBoost drafts. Truly single-family (both are scikit-learn tree ensembles).</p><p><strong>Hypothesis:</strong> ExtraTrees (randomized splits, high variance reduction) and HistGradientBoosting offer decorrelated errors vs prior GBDT drafts on this mixed tabular coupon-acceptance task; fold-averaged probabilities with threshold tuning should match or exceed ~0.72 accuracy and add ensemble diversity.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2831,
+        1548
+      ],
+      [
+        1043,
+        4725
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 2240,
+        &quot;acc&quot;: 0.55
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 5018,
+        &quot;acc&quot;: 0.7489
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 2889,
+        &quot;acc&quot;: 0.8882
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 495,
+      &quot;introduced_errors&quot;: 669,
+      &quot;net_gain_rows&quot;: -174,
+      &quot;oof_prob_corr&quot;: 0.9096
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 530,
+      &quot;introduced_errors&quot;: 597,
+      &quot;net_gain_rows&quot;: -67,
+      &quot;oof_prob_corr&quot;: 0.9143
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 492,
+      &quot;introduced_errors&quot;: 596,
+      &quot;net_gain_rows&quot;: -104,
+      &quot;oof_prob_corr&quot;: 0.9229
+    }
+  },
+  &quot;debug_history&quot;: [
+    {
+      &quot;attempt&quot;: 0,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;helper.pxi\&quot;, line 7676, in pandas._libs.hashtable.PyObjectHashTable.get_item\nKeyError: &#x27;s_income&#x27;\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_03/solution.py\&quot;, line 322, in &lt;module&gt;\n    main()\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_03/solution.py\&quot;, line 316, in main\n    train(args)\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_03/solution.py\&quot;, line 189, in train\n    Xtr_f, Xva_f = _make_matrix(tr_base, y_tr, va_base, seed=int(args.seed))\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_03/solution.py\&quot;, line 122, in _make_matrix\n    freq_stats = _fit_encoder(tr_base, FREQ_COLS)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_03/solution.py\&quot;, line 74, in _fit_encoder\n    vc = train_df[c].value_counts(normalize=True, dropna=False)\n         ~~~~~~~~^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/frame.py\&quot;, line 4378, in __getitem__\n    indexer = self.columns.get_loc(key)\n              ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/indexes/base.py\&quot;, line 3648, in get_loc\n    raise KeyError(key) from err\nKeyError: &#x27;s_income&#x27;\n&quot;
+    },
+    {
+      &quot;attempt&quot;: 1,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/internals/managers.py\&quot;, line 445, in apply\n    applied = getattr(b, f)(**kwargs)\n              ^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/internals/blocks.py\&quot;, line 607, in astype\n    new_values = astype_array_safe(values, dtype, errors=errors)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/astype.py\&quot;, line 240, in astype_array_safe\n    new_values = astype_array(values, dtype, copy=copy)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/dtypes/astype.py\&quot;, line 182, in astype_array\n    values = values.astype(dtype, copy=copy)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/arrays/string_arrow.py\&quot;, line 336, in astype\n    return self.to_numpy(dtype=dtype, na_value=np.nan)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/pandas/core/arrays/arrow/array.py\&quot;, line 1729, in to_numpy\n    result = result.astype(dtype, copy=False)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: could not convert string to float: &#x27;Bar_2h&#x27;\n&quot;
+    }
+  ]
+}</pre></details><details><summary>04 · PyTorch Tabular ResNet/MLP · ok</summary><p><strong>Reason:</strong> Priority 5 draft: PyTorch tabular ResNet with categorical embeddings gives architectural diversity from existing GBDT/ExtraTrees families. Busy A40s (99% util, ~7GB free) demand small micro-batches with grad accumulation and single seed/fold.</p><p><strong>Hypothesis:</strong> Learned embeddings for high-cardinality fields (occupation, income, coupon×expiration interactions) plus a residual MLP over standardized numeric features will capture smooth non-linear interactions that tree models miss, adding decorrelated OOF probabilities.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2836,
+        1543
+      ],
+      [
+        1103,
+        4665
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 986,
+        &quot;acc&quot;: 0.5578
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 2337,
+        &quot;acc&quot;: 0.6179
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 6824,
+        &quot;acc&quot;: 0.807
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 689,
+      &quot;introduced_errors&quot;: 918,
+      &quot;net_gain_rows&quot;: -229,
+      &quot;oof_prob_corr&quot;: 0.8276
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 722,
+      &quot;introduced_errors&quot;: 844,
+      &quot;net_gain_rows&quot;: -122,
+      &quot;oof_prob_corr&quot;: 0.8329
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 667,
+      &quot;introduced_errors&quot;: 826,
+      &quot;net_gain_rows&quot;: -159,
+      &quot;oof_prob_corr&quot;: 0.8431
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 851,
+      &quot;introduced_errors&quot;: 906,
+      &quot;net_gain_rows&quot;: -55,
+      &quot;oof_prob_corr&quot;: 0.7996
+    }
+  },
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>05 · CatBoost · ok</summary><p><strong>Reason:</strong> CatBoost node 00 is clearly the strongest family (cv 0.7618, best log_loss 0.504) while all six other paradigms score lower and are highly correlated (0.91-0.93) with it, so blending won&#x27;t beat it. Highest-ROI move is to strengthen this exact model rather than add a new paradigm. Targeted upgrades: multi-seed fold bagging (variance reduction given fold_std 0.0153), a lower learning rate with more iterations + longer early stopping, age ordinal parsing, and a few extra count/ordinal features.</p><p><strong>Hypothesis:</strong> Averaging 3 seeds per fold plus lower LR / more rounds and slightly richer ordinal+count features will reduce seed variance and improve OOF accuracy and log_loss beyond 0.7618 while remaining well within the time budget (~90s).</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2885,
+        1494
+      ],
+      [
+        951,
+        4817
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1581,
+        &quot;acc&quot;: 0.53
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 3847,
+        &quot;acc&quot;: 0.6974
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4719,
+        &quot;acc&quot;: 0.886
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 206,
+      &quot;introduced_errors&quot;: 234,
+      &quot;net_gain_rows&quot;: -28,
+      &quot;oof_prob_corr&quot;: 0.9849
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 575,
+      &quot;introduced_errors&quot;: 496,
+      &quot;net_gain_rows&quot;: 79,
+      &quot;oof_prob_corr&quot;: 0.9208
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 501,
+      &quot;introduced_errors&quot;: 459,
+      &quot;net_gain_rows&quot;: 42,
+      &quot;oof_prob_corr&quot;: 0.9369
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 650,
+      &quot;introduced_errors&quot;: 504,
+      &quot;net_gain_rows&quot;: 146,
+      &quot;oof_prob_corr&quot;: 0.9101
+    },
+    &quot;04&quot;: {
+      &quot;fixed_errors&quot;: 854,
+      &quot;introduced_errors&quot;: 653,
+      &quot;net_gain_rows&quot;: 201,
+      &quot;oof_prob_corr&quot;: 0.8407
+    }
+  },
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>06 · CatBoost · ok</summary><p><strong>Reason:</strong> CatBoost node 00 is the clear leader (cv 0.7618, log_loss 0.504) and node 05 (deeper CatBoost, log_loss 0.495) shows lower log-loss is achievable but accuracy dipped, indicating seed/binning variance dominates. With 2 trials left and all other families well below (0.744-0.755) and highly correlated (0.91-0.93), the highest-ROI move is a stronger, more stable CatBoost: proper Logloss early stopping (node 00 used eval_metric=Accuracy, which stops too early/erratically), multi-seed bagging per fold to reduce variance, slightly deeper trees, richer interactions and time/temperature features, plus OOF threshold tuning.</p><p><strong>Hypothesis:</strong> Averaging 3 CatBoost seeds per fold with Logloss-based early stopping and richer 2-way categorical interactions will reduce fold variance and lift OOF accuracy above 0.7618 by capturing more stable decision boundaries without leakage.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2927,
+        1452
+      ],
+      [
+        945,
+        4823
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1569,
+        &quot;acc&quot;: 0.5615
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 3800,
+        &quot;acc&quot;: 0.6932
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4778,
+        &quot;acc&quot;: 0.8864
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 295,
+      &quot;introduced_errors&quot;: 275,
+      &quot;net_gain_rows&quot;: 20,
+      &quot;oof_prob_corr&quot;: 0.9776
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 622,
+      &quot;introduced_errors&quot;: 495,
+      &quot;net_gain_rows&quot;: 127,
+      &quot;oof_prob_corr&quot;: 0.9164
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 554,
+      &quot;introduced_errors&quot;: 464,
+      &quot;net_gain_rows&quot;: 90,
+      &quot;oof_prob_corr&quot;: 0.9321
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 666,
+      &quot;introduced_errors&quot;: 472,
+      &quot;net_gain_rows&quot;: 194,
+      &quot;oof_prob_corr&quot;: 0.909
+    },
+    &quot;04&quot;: {
+      &quot;fixed_errors&quot;: 894,
+      &quot;introduced_errors&quot;: 645,
+      &quot;net_gain_rows&quot;: 249,
+      &quot;oof_prob_corr&quot;: 0.8382
+    },
+    &quot;05&quot;: {
+      &quot;fixed_errors&quot;: 218,
+      &quot;introduced_errors&quot;: 170,
+      &quot;net_gain_rows&quot;: 48,
+      &quot;oof_prob_corr&quot;: 0.9877
+    }
+  },
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>07 · CatBoost+XGBoost blend · ok</summary><p><strong>Reason:</strong> Node 06 CatBoost (cv 0.7638) is the leader but only 0.5% above node 02 XGBoost while their OOF probability correlation is only ~0.93 with 37-79 net-row gains in both directions — a strong sign of complementary errors and room for a per-fold weighted probability blend. With one trial left, an intra-solution blend of the (proven) CatBoost feature view + multi-seed XGBoost is the highest-ROI, lowest-risk move: it reuses the exact winning feature engineering, keeps CatBoost 3-seed averaging, adds 2-seed XGBoost, and tunes both blend weight and decision threshold on OOF accuracy.</p><p><strong>Hypothesis:</strong> Averaging 3-seed CatBoost with 2-seed XGBoost on the same dual-view feature table (native CatBoost categoricals for one, train-fold category-aligned pandas Categoricals for the other) plus an OOF-tuned blend weight/threshold will fix more errors than it introduces, lifting OOF accuracy from ~0.764 toward ~0.768-0.772 at comparable fold variance and log-loss.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2917,
+        1462
+      ],
+      [
+        941,
+        4827
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1583,
+        &quot;acc&quot;: 0.5559
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 3873,
+        &quot;acc&quot;: 0.6966
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4691,
+        &quot;acc&quot;: 0.8881
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 275,
+      &quot;introduced_errors&quot;: 261,
+      &quot;net_gain_rows&quot;: 14,
+      &quot;oof_prob_corr&quot;: 0.9793
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 603,
+      &quot;introduced_errors&quot;: 482,
+      &quot;net_gain_rows&quot;: 121,
+      &quot;oof_prob_corr&quot;: 0.9209
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 536,
+      &quot;introduced_errors&quot;: 452,
+      &quot;net_gain_rows&quot;: 84,
+      &quot;oof_prob_corr&quot;: 0.9366
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 657,
+      &quot;introduced_errors&quot;: 469,
+      &quot;net_gain_rows&quot;: 188,
+      &quot;oof_prob_corr&quot;: 0.9118
+    },
+    &quot;04&quot;: {
+      &quot;fixed_errors&quot;: 889,
+      &quot;introduced_errors&quot;: 646,
+      &quot;net_gain_rows&quot;: 243,
+      &quot;oof_prob_corr&quot;: 0.8403
+    },
+    &quot;05&quot;: {
+      &quot;fixed_errors&quot;: 212,
+      &quot;introduced_errors&quot;: 170,
+      &quot;net_gain_rows&quot;: 42,
+      &quot;oof_prob_corr&quot;: 0.9884
+    },
+    &quot;06&quot;: {
+      &quot;fixed_errors&quot;: 34,
+      &quot;introduced_errors&quot;: 40,
+      &quot;net_gain_rows&quot;: -6,
+      &quot;oof_prob_corr&quot;: 0.9996
+    }
+  },
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>08 · ensemble · ok</summary><p><strong>Reason:</strong> Deterministic nested-OOF multi-paradigm ensemble across top diverse base families</p><p><strong>Hypothesis:</strong> Combine diverse base families via strictly in-fold validated simplex blending / logit stacking</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2926,
+        1453
+      ],
+      [
+        942,
+        4826
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1651,
+        &quot;acc&quot;: 0.5615
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 4090,
+        &quot;acc&quot;: 0.7059
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4406,
+        &quot;acc&quot;: 0.8938
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 308,
+      &quot;introduced_errors&quot;: 286,
+      &quot;net_gain_rows&quot;: 22,
+      &quot;oof_prob_corr&quot;: 0.9752
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 524,
+      &quot;introduced_errors&quot;: 395,
+      &quot;net_gain_rows&quot;: 129,
+      &quot;oof_prob_corr&quot;: 0.9412
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 456,
+      &quot;introduced_errors&quot;: 364,
+      &quot;net_gain_rows&quot;: 92,
+      &quot;oof_prob_corr&quot;: 0.9542
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 554,
+      &quot;introduced_errors&quot;: 358,
+      &quot;net_gain_rows&quot;: 196,
+      &quot;oof_prob_corr&quot;: 0.941
+    },
+    &quot;04&quot;: {
+      &quot;fixed_errors&quot;: 790,
+      &quot;introduced_errors&quot;: 539,
+      &quot;net_gain_rows&quot;: 251,
+      &quot;oof_prob_corr&quot;: 0.8736
+    },
+    &quot;05&quot;: {
+      &quot;fixed_errors&quot;: 255,
+      &quot;introduced_errors&quot;: 205,
+      &quot;net_gain_rows&quot;: 50,
+      &quot;oof_prob_corr&quot;: 0.9827
+    },
+    &quot;06&quot;: {
+      &quot;fixed_errors&quot;: 174,
+      &quot;introduced_errors&quot;: 172,
+      &quot;net_gain_rows&quot;: 2,
+      &quot;oof_prob_corr&quot;: 0.9893
+    },
+    &quot;07&quot;: {
+      &quot;fixed_errors&quot;: 167,
+      &quot;introduced_errors&quot;: 159,
+      &quot;net_gain_rows&quot;: 8,
+      &quot;oof_prob_corr&quot;: 0.9906
+    }
+  },
+  &quot;debug_history&quot;: []
+}</pre></details><details><summary>09 · ensemble · ok</summary><p><strong>Reason:</strong> Pick one representative from every distinct paradigm (CatBoost 00/06, deeper CatBoost 05, CatBoost+XGBoost 07, XGBoost 02, LightGBM 01, ExtraTrees/HistGB 03, PyTorch ResNet 04). Their OOF probability correlations span 0.83-0.99 (04 is most decorrelated at ~0.84, 03/01/02 around 0.91-0.94), and node-08&#x27;s comparison table shows each paradigm fixes hundreds of rows the others miss. A regularised logistic stack over logit-transformed member probabilities fit strictly inside each outer fold will down-weight the redundant CatBoost clones while extracting complementary signal from the NN and ET families.</p><p><strong>Hypothesis:</strong> Nested-OOF L2-regularised logistic stacking on logit(member probs) reliably beats any single member (best CV 0.7638) and the prior 6-member ensemble (0.76397) because (a) the non-GBDT nodes 03/04 add large decorrelated error mass (fixed-errors 790/554 vs introduced 539/358 in node-08), (b) including the best-calibrated CatBoost 05 (log-loss 0.4952) improves probability quality used by the meta-learner, and (c) per-fold scalers plus L2 shrinkage prevent the highly-correlated CatBoost seeds from dominating, keeping the blend leakage-free.</p><pre>{
+  &quot;diagnostics&quot;: {
+    &quot;confusion_matrix&quot;: [
+      [
+        2946,
+        1433
+      ],
+      [
+        962,
+        4806
+      ]
+    ],
+    &quot;confidence_bins&quot;: [
+      {
+        &quot;range&quot;: [
+          0.0,
+          0.6
+        ],
+        &quot;rows&quot;: 1572,
+        &quot;acc&quot;: 0.5477
+      },
+      {
+        &quot;range&quot;: [
+          0.6,
+          0.8
+        ],
+        &quot;rows&quot;: 3895,
+        &quot;acc&quot;: 0.6994
+      },
+      {
+        &quot;range&quot;: [
+          0.8,
+          1.0
+        ],
+        &quot;rows&quot;: 4680,
+        &quot;acc&quot;: 0.8904
+      }
+    ]
+  },
+  &quot;comparison&quot;: {
+    &quot;00&quot;: {
+      &quot;fixed_errors&quot;: 314,
+      &quot;introduced_errors&quot;: 292,
+      &quot;net_gain_rows&quot;: 22,
+      &quot;oof_prob_corr&quot;: 0.9723
+    },
+    &quot;01&quot;: {
+      &quot;fixed_errors&quot;: 534,
+      &quot;introduced_errors&quot;: 405,
+      &quot;net_gain_rows&quot;: 129,
+      &quot;oof_prob_corr&quot;: 0.9393
+    },
+    &quot;02&quot;: {
+      &quot;fixed_errors&quot;: 450,
+      &quot;introduced_errors&quot;: 358,
+      &quot;net_gain_rows&quot;: 92,
+      &quot;oof_prob_corr&quot;: 0.9551
+    },
+    &quot;03&quot;: {
+      &quot;fixed_errors&quot;: 619,
+      &quot;introduced_errors&quot;: 423,
+      &quot;net_gain_rows&quot;: 196,
+      &quot;oof_prob_corr&quot;: 0.9249
+    },
+    &quot;04&quot;: {
+      &quot;fixed_errors&quot;: 780,
+      &quot;introduced_errors&quot;: 529,
+      &quot;net_gain_rows&quot;: 251,
+      &quot;oof_prob_corr&quot;: 0.8804
+    },
+    &quot;05&quot;: {
+      &quot;fixed_errors&quot;: 220,
+      &quot;introduced_errors&quot;: 170,
+      &quot;net_gain_rows&quot;: 50,
+      &quot;oof_prob_corr&quot;: 0.9884
+    },
+    &quot;06&quot;: {
+      &quot;fixed_errors&quot;: 163,
+      &quot;introduced_errors&quot;: 161,
+      &quot;net_gain_rows&quot;: 2,
+      &quot;oof_prob_corr&quot;: 0.993
+    },
+    &quot;07&quot;: {
+      &quot;fixed_errors&quot;: 156,
+      &quot;introduced_errors&quot;: 148,
+      &quot;net_gain_rows&quot;: 8,
+      &quot;oof_prob_corr&quot;: 0.9938
+    },
+    &quot;08&quot;: {
+      &quot;fixed_errors&quot;: 109,
+      &quot;introduced_errors&quot;: 109,
+      &quot;net_gain_rows&quot;: 0,
+      &quot;oof_prob_corr&quot;: 0.9943
+    }
+  },
+  &quot;debug_history&quot;: [
+    {
+      &quot;attempt&quot;: 0,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;Train failed: Traceback (most recent call last):\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_09/solution.py\&quot;, line 319, in &lt;module&gt;\n    main()\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_09/solution.py\&quot;, line 311, in main\n    train(args)\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_09/solution.py\&quot;, line 148, in train\n    _, y, folds, splits = load_dev_dataset(args.dev_dir)\n                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \&quot;/home/ctz/3102/project/AIAA3102/runs/v2_coupons_flash_v7/node_09/solution.py\&quot;, line 55, in load_dev_dataset\n    raise ImportError(\&quot;load_dev_dataset could not be located\&quot;)\nImportError: load_dev_dataset could not be located\n&quot;
+    },
+    {
+      &quot;attempt&quot;: 1,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;Smoke predict did not write preds.csv and preds.npy&quot;
+    },
+    {
+      &quot;attempt&quot;: 2,
+      &quot;stage&quot;: &quot;exec&quot;,
+      &quot;error&quot;: &quot;preds.csv columns must be [&#x27;row_index&#x27;, &#x27;prediction&#x27;], got [&#x27;pred&#x27;]&quot;
+    }
+  ]
+}</pre></details></html>

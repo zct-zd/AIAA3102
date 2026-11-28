@@ -1,0 +1,22 @@
+{
+  "rows": 2537,
+  "metric": "accuracy",
+  "test_hashes": [
+    "f75d06aef6f78e0a0dd864ed6fda00a4a9b578ecfccf11751d773c1d5fccca75",
+    "eff1b2c4cd393c339941da34c9980b5a0af9aa6983f2d3f9c2b8502a757b3492"
+  ],
+  "score": 0.7776901852581789,
+  "accuracy": 0.7776901852581789,
+  "balanced_accuracy": 0.7697160843323897,
+  "f1_macro": 0.7715780480142219,
+  "confusion_matrix": [
+    [
+      779,
+      316
+    ],
+    [
+      248,
+      1194
+    ]
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "engine": "v2_aide",
+  "status": "final_evaluated",
+  "planner": "llm",
+  "task_dir": "/home/ctz/3102/project/AIAA3102/data/in_vehicle_coupon_recommendation",
+  "format": "npy",
+  "modality": "tabular",
+  "metric": "accuracy",
+  "classes": [
+    0,
+    1
+  ],
+  "n_dev": 10147,
+  "n_folds": 5,
+  "selected_node_id": "09",
+  "selected_family": "ensemble",
+  "cv_score": 0.7639696462008475,
+  "orig_val_score": 0.7620689655172413,
+  "solution_py": "solution/solution.py",
+  "solution_sha256": "d7a8e6d348620f2ea8bd630d665101ffa81ce1980e6212366817c2b7376a0134",
+  "test_evaluated": true,
+  "llm_run_cost_rmb": "1.135948",
+  "llm_cost_rmb_cumulative": "6.768816",
+  "llm_unconfirmed_reserve_rmb": "0.456858",
+  "llm_accounting_complete": false,
+  "current_run_receipts_complete": true,
+  "planner_halted": false,
+  "eligible_for_final_evaluation": true,
+  "experiments": 10,
+  "elapsed_seconds": 2612.0,
+  "test_score": 0.7776901852581789,
+  "test_accuracy": 0.7776901852581789
+}

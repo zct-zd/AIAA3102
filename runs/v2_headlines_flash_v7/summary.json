@@ -1,0 +1,33 @@
+{
+  "engine": "v2_aide",
+  "status": "final_evaluated",
+  "planner": "llm",
+  "task_dir": "/home/ctz/3102/project/AIAA3102/data/headlines_ctr_clean",
+  "format": "csv",
+  "modality": "text_pair",
+  "metric": "accuracy",
+  "classes": [
+    0,
+    1
+  ],
+  "n_dev": 9241,
+  "n_folds": 5,
+  "selected_node_id": "04",
+  "selected_family": "ensemble",
+  "cv_score": 0.7368250189373444,
+  "orig_val_score": 0.7276595744680852,
+  "solution_py": "solution/solution.py",
+  "solution_sha256": "060963340bd013e5205115ee83fcca362879d992c7c23dd48214bb61feb7bd69",
+  "test_evaluated": true,
+  "llm_run_cost_rmb": "0.504592",
+  "llm_cost_rmb_cumulative": "1.965748",
+  "llm_unconfirmed_reserve_rmb": "0",
+  "llm_accounting_complete": true,
+  "current_run_receipts_complete": true,
+  "planner_halted": false,
+  "eligible_for_final_evaluation": true,
+  "experiments": 6,
+  "elapsed_seconds": 4283.97,
+  "test_score": 0.7308168316831684,
+  "test_accuracy": 0.7308168316831684
+}

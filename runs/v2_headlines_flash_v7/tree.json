@@ -1,0 +1,60 @@
+{
+  "winner_node_id": "04",
+  "metric": "accuracy",
+  "nodes": [
+    {
+      "node_id": "00",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "antisymmetric TF-IDF linear stack",
+      "status": "ok",
+      "cv_score": 0.678930851639433,
+      "orig_val_score": 0.6840425531914893
+    },
+    {
+      "node_id": "01",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "frozen pretrained sentence embeddings + GBDT/linear heads",
+      "status": "ok",
+      "cv_score": 0.7024131587490531,
+      "orig_val_score": 0.7382978723404255
+    },
+    {
+      "node_id": "02",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "TF-IDF SVD + handcrafted pairwise GBDT",
+      "status": "ok",
+      "cv_score": 0.6881289903690077,
+      "orig_val_score": 0.6372340425531915
+    },
+    {
+      "node_id": "03",
+      "phase": "draft",
+      "parent_id": null,
+      "family": "fine-tuned DeBERTa-v3-small cross-encoder",
+      "status": "ok",
+      "cv_score": 0.48728492587382316,
+      "orig_val_score": 0.49148936170212765
+    },
+    {
+      "node_id": "04",
+      "phase": "ensemble",
+      "parent_id": "01,02,00,03",
+      "family": "ensemble",
+      "status": "ok",
+      "cv_score": 0.7368250189373444,
+      "orig_val_score": 0.7276595744680852
+    },
+    {
+      "node_id": "05",
+      "phase": "ensemble",
+      "parent_id": "00,01,02,03",
+      "family": "ensemble",
+      "status": "failed",
+      "cv_score": null,
+      "orig_val_score": null
+    }
+  ]
+}

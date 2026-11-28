@@ -11,6 +11,8 @@ configs/new_task.json
 /output/
 /data/*
 !/data/README.md
+!/data/headlines_ctr_clean/
+!/data/in_vehicle_coupon_recommendation/
 /runs/*
 !runs/final_headlines_v100/
 !runs/final_coupons_v100/

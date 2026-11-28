@@ -1,0 +1,448 @@
+[
+  {
+    "node_id": "00",
+    "trial_dir": "node_00",
+    "phase": "draft",
+    "parent_id": null,
+    "family": "antisymmetric TF-IDF linear stack",
+    "reason": "GPUs are saturated (util 98-99%) and the priority-1 paradigm is a CPU antisymmetric TF-IDF linear stack that is fast (<60s), leak-free, and a strong anchor for later ensembling.",
+    "hypothesis": "Shared-vocabulary word+char TF-IDF with antisymmetric pairwise blocks (vA-vB, |vA-vB|, vA*vB) plus contrastive style features trained with class-balanced linear models per fold will yield a solid accuracy baseline while respecting strict per-fold fitting and swap-symmetry augmentation.",
+    "member_ids": [],
+    "status": "ok",
+    "cv_score": 0.678930851639433,
+    "orig_val_score": 0.6840425531914893,
+    "fold_scores": [
+      0.677664,
+      0.687229,
+      0.671537,
+      0.675325,
+      0.6829
+    ],
+    "fold_std": 0.00554809117346097,
+    "log_loss": 0.6020324042682897,
+    "balanced_accuracy": 0.6789310213343227,
+    "f1_macro": 0.6789221889084494,
+    "diagnostics": {
+      "confusion_matrix": [
+        [
+          3113,
+          1472
+        ],
+        [
+          1495,
+          3161
+        ]
+      ],
+      "confidence_bins": [
+        {
+          "range": [
+            0.0,
+            0.6
+          ],
+          "rows": 2087,
+          "acc": 0.5228
+        },
+        {
+          "range": [
+            0.6,
+            0.8
+          ],
+          "rows": 3751,
+          "acc": 0.6334
+        },
+        {
+          "range": [
+            0.8,
+            1.0
+          ],
+          "rows": 3403,
+          "acc": 0.8249
+        }
+      ]
+    },
+    "comparison": {},
+    "seconds": 65.98,
+    "debug_attempts": 3,
+    "debug_history": [
+      {
+        "attempt": 0,
+        "stage": "exec",
+        "error": "Train failed: Traceback (most recent call last):\n  File \"/home/ctz/3102/project/AIAA3102/runs/v2_headlines_flash_v7/node_00/solution.py\", line 212, in <module>\n    main()\n  File \"/home/ctz/3102/project/AIAA3102/runs/v2_headlines_flash_v7/node_00/solution.py\", line 110, in main\n    m.fit(X_tr, y_tr)\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/base.py\", line 1336, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py\", line 1191, in fit\n    X, y = validate_data(\n           ^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 2919, in validate_data\n    X, y = check_X_y(X, y, **check_params)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 1333, in check_X_y\n    check_consistent_length(X, y)\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 464, in check_consistent_length\n    raise ValueError(\nValueError: Found input variables with inconsistent numbers of samples: [7392, 14784]\n"
+      },
+      {
+        "attempt": 1,
+        "stage": "exec",
+        "error": "Train failed: Traceback (most recent call last):\n  File \"/home/ctz/3102/project/AIAA3102/runs/v2_headlines_flash_v7/node_00/solution.py\", line 217, in <module>\n    main()\n  File \"/home/ctz/3102/project/AIAA3102/runs/v2_headlines_flash_v7/node_00/solution.py\", line 134, in main\n    m.fit(X_tr, y_tr)\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/base.py\", line 1336, in wrapper\n    return fit_method(estimator, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py\", line 1191, in fit\n    X, y = validate_data(\n           ^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 2919, in validate_data\n    X, y = check_X_y(X, y, **check_params)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 1333, in check_X_y\n    check_consistent_length(X, y)\n  File \"/home/ctz/3102/project/AIAA3102/.venv/lib/python3.11/site-packages/sklearn/utils/validation.py\", line 464, in check_consistent_length\n    raise ValueError(\nValueError: Found input variables with inconsistent numbers of samples: [7392, 14784]\n"
+      },
+      {
+        "attempt": 2,
+        "stage": "exec",
+        "error": "Train timeout: Script exceeded timeout of 900s"
+      }
+    ],
+    "solution_sha256": "0b534c96b4246dbc9ffb97a0437f64b6f0f50126442fc546cc5a5d64389c33ea"
+  },
+  {
+    "node_id": "01",
+    "trial_dir": "node_01",
+    "phase": "draft",
+    "parent_id": null,
+    "family": "frozen pretrained sentence embeddings + GBDT/linear heads",
+    "reason": "Priority 2 is a CPU-friendly, GPU-light paradigm: one frozen encoder pass then GBDT/linear heads. GPUs are saturated (util 98-99%, ~7GB free), so we extract embeddings once in bf16 with a small-batch no-grad pass, free the model, and do all model fitting on CPU. Features [eA-eB, |eA-eB|, eA*eB, cos, ||eA-eB||] + contrastive style features give a non-linear embedding-space view complementary to the TF-IDF linear baseline already tried.",
+    "hypothesis": "Frozen bge-base sentence embeddings with antisymmetric pair features and multi-seed CatBoost/LightGBM/LogReg heads will reach accuracy comparable to or better than the TF-IDF linear baseline, and provide a diverse embedding view for later ensembling.",
+    "member_ids": [],
+    "status": "ok",
+    "cv_score": 0.7024131587490531,
+    "orig_val_score": 0.7382978723404255,
+    "fold_scores": [
+      0.705787,
+      0.695346,
+      0.699134,
+      0.703463,
+      0.708333
+    ],
+    "fold_std": 0.004652419831807052,
+    "log_loss": 0.5815777780091906,
+    "balanced_accuracy": 0.7023723097880059,
+    "f1_macro": 0.702379000467054,
+    "diagnostics": {
+      "confusion_matrix": [
+        [
+          3196,
+          1389
+        ],
+        [
+          1361,
+          3295
+        ]
+      ],
+      "confidence_bins": [
+        {
+          "range": [
+            0.0,
+            0.6
+          ],
+          "rows": 1801,
+          "acc": 0.5447
+        },
+        {
+          "range": [
+            0.6,
+            0.8
+          ],
+          "rows": 3502,
+          "acc": 0.6433
+        },
+        {
+          "range": [
+            0.8,
+            1.0
+          ],
+          "rows": 3938,
+          "acc": 0.8271
+        }
+      ]
+    },
+    "comparison": {
+      "00": {
+        "fixed_errors": 1511,
+        "introduced_errors": 1294,
+        "net_gain_rows": 217,
+        "oof_prob_corr": 0.5651
+      }
+    },
+    "seconds": 383.46,
+    "debug_attempts": 0,
+    "debug_history": [],
+    "solution_sha256": "661f7a5d5099d41be20fb8fd8dc9667383432ba646b56f77018ebdc961aaf1d7"
+  },
+  {
+    "node_id": "02",
+    "trial_dir": "node_02",
+    "phase": "draft",
+    "parent_id": null,
+    "family": "TF-IDF SVD + handcrafted pairwise GBDT",
+    "reason": "Assigned paradigm is TF-IDF SVD + handcrafted pairwise GBDT, a CPU-only tree-ensemble family that is diverse from already-tried linear-sparse and embedding-views. GPUs are saturated (99% util, ~7GB free) so staying CPU is critical.",
+    "hypothesis": "Reduced-rank TF-IDF SVD views (word + char) combined with contrastive style/overlap features and antisymmetric pairwise interactions provide a dense low-noise signal on which LightGBM/CatBoost can learn non-linear decision boundaries complementary to linear sparse and embedding models, improving ensemble accuracy.",
+    "member_ids": [],
+    "status": "ok",
+    "cv_score": 0.6881289903690077,
+    "orig_val_score": 0.6372340425531915,
+    "fold_scores": [
+      0.680368,
+      0.693723,
+      0.684524,
+      0.691558,
+      0.690476
+    ],
+    "fold_std": 0.004935518644353026,
+    "log_loss": 0.5820261939488118,
+    "balanced_accuracy": 0.6880956128418156,
+    "f1_macro": 0.6881000597740952,
+    "diagnostics": {
+      "confusion_matrix": [
+        [
+          3135,
+          1450
+        ],
+        [
+          1432,
+          3224
+        ]
+      ],
+      "confidence_bins": [
+        {
+          "range": [
+            0.0,
+            0.6
+          ],
+          "rows": 2214,
+          "acc": 0.5348
+        },
+        {
+          "range": [
+            0.6,
+            0.8
+          ],
+          "rows": 4404,
+          "acc": 0.6673
+        },
+        {
+          "range": [
+            0.8,
+            1.0
+          ],
+          "rows": 2623,
+          "acc": 0.8525
+        }
+      ]
+    },
+    "comparison": {
+      "00": {
+        "fixed_errors": 1335,
+        "introduced_errors": 1250,
+        "net_gain_rows": 85,
+        "oof_prob_corr": 0.6207
+      },
+      "01": {
+        "fixed_errors": 1429,
+        "introduced_errors": 1561,
+        "net_gain_rows": -132,
+        "oof_prob_corr": 0.4935
+      }
+    },
+    "seconds": 815.2,
+    "debug_attempts": 0,
+    "debug_history": [],
+    "solution_sha256": "56f57fd57247276464f2d3cc0c0990fdb812fe82a455d924edf14df77afc2f45"
+  },
+  {
+    "node_id": "03",
+    "trial_dir": "node_03",
+    "phase": "draft",
+    "parent_id": null,
+    "family": "fine-tuned DeBERTa-v3-small cross-encoder",
+    "reason": "Priority-4 distinct paradigm: a fine-tuned cross-encoder that models A/B jointly, which is architecturally different from the three CPU draft nodes (TF-IDF linear, frozen embeddings, TF-IDF SVD GBDT). GPUs are saturated with only ~7GB free per A40, so I use micro-batch 8 + grad accumulation 4, gradient checkpointing, bf16 autocast, max_length 128, pretokenize once with dynamic padding, swap augmentation and symmetric TTA. DeBERTa-v3-small keeps memory/epoch cost well within trial budget.",
+    "hypothesis": "A cross-encoder that attends jointly over [CLS] A [SEP] B [SEP] learns pairwise contrastive cues (which of two similar headlines 'wins') that sparse and frozen-embedding models miss, and antisymmetric swap augmentation + TTA enforce the pairwise invariance, boosting accuracy over the ~0.5 baseline and adding ensemble diversity.",
+    "member_ids": [],
+    "status": "ok",
+    "cv_score": 0.48728492587382316,
+    "orig_val_score": 0.49148936170212765,
+    "fold_scores": [
+      0.481341,
+      0.512446,
+      0.472403,
+      0.486472,
+      0.483766
+    ],
+    "fold_std": 0.013438207111179353,
+    "log_loss": 0.7355056604999269,
+    "balanced_accuracy": 0.4871748370789254,
+    "f1_macro": 0.48711742659373647,
+    "diagnostics": {
+      "confusion_matrix": [
+        [
+          2168,
+          2417
+        ],
+        [
+          2321,
+          2335
+        ]
+      ],
+      "confidence_bins": [
+        {
+          "range": [
+            0.0,
+            0.6
+          ],
+          "rows": 5259,
+          "acc": 0.4955
+        },
+        {
+          "range": [
+            0.6,
+            0.8
+          ],
+          "rows": 3934,
+          "acc": 0.4771
+        },
+        {
+          "range": [
+            0.8,
+            1.0
+          ],
+          "rows": 48,
+          "acc": 0.4167
+        }
+      ]
+    },
+    "comparison": {
+      "00": {
+        "fixed_errors": 1045,
+        "introduced_errors": 2816,
+        "net_gain_rows": -1771,
+        "oof_prob_corr": 0.2369
+      },
+      "01": {
+        "fixed_errors": 1199,
+        "introduced_errors": 3187,
+        "net_gain_rows": -1988,
+        "oof_prob_corr": 0.0498
+      },
+      "02": {
+        "fixed_errors": 1222,
+        "introduced_errors": 3078,
+        "net_gain_rows": -1856,
+        "oof_prob_corr": 0.1032
+      }
+    },
+    "seconds": 9.29,
+    "debug_attempts": 1,
+    "debug_history": [
+      {
+        "attempt": 0,
+        "stage": "exec",
+        "error": "Train timeout: Script exceeded timeout of 900s"
+      }
+    ],
+    "solution_sha256": "55482c24ce2df965cac005f907cdad4f83fcbdff4ac9e7306d656e9597ac5e75"
+  },
+  {
+    "node_id": "04",
+    "trial_dir": "node_04",
+    "phase": "ensemble",
+    "parent_id": "01,02,00,03",
+    "family": "ensemble",
+    "reason": "Deterministic nested-OOF multi-paradigm ensemble across top diverse base families",
+    "hypothesis": "Combine diverse base families via strictly in-fold validated simplex blending / logit stacking",
+    "member_ids": [
+      "01",
+      "02",
+      "00",
+      "03"
+    ],
+    "status": "ok",
+    "cv_score": 0.7368250189373444,
+    "orig_val_score": 0.7276595744680852,
+    "fold_scores": [
+      0.727961,
+      0.731602,
+      0.732143,
+      0.741342,
+      0.751082
+    ],
+    "fold_std": 0.008383875484101369,
+    "log_loss": 0.5123348632065455,
+    "balanced_accuracy": 0.7366714587385281,
+    "f1_macro": 0.736651802500101,
+    "diagnostics": {
+      "confusion_matrix": [
+        [
+          3286,
+          1299
+        ],
+        [
+          1133,
+          3523
+        ]
+      ],
+      "confidence_bins": [
+        {
+          "range": [
+            0.0,
+            0.6
+          ],
+          "rows": 1913,
+          "acc": 0.5311
+        },
+        {
+          "range": [
+            0.6,
+            0.8
+          ],
+          "rows": 3694,
+          "acc": 0.69
+        },
+        {
+          "range": [
+            0.8,
+            1.0
+          ],
+          "rows": 3634,
+          "acc": 0.8927
+        }
+      ]
+    },
+    "comparison": {
+      "00": {
+        "fixed_errors": 1270,
+        "introduced_errors": 735,
+        "net_gain_rows": 535,
+        "oof_prob_corr": 0.7768
+      },
+      "01": {
+        "fixed_errors": 928,
+        "introduced_errors": 610,
+        "net_gain_rows": 318,
+        "oof_prob_corr": 0.8449
+      },
+      "02": {
+        "fixed_errors": 1158,
+        "introduced_errors": 708,
+        "net_gain_rows": 450,
+        "oof_prob_corr": 0.7995
+      },
+      "03": {
+        "fixed_errors": 3559,
+        "introduced_errors": 1253,
+        "net_gain_rows": 2306,
+        "oof_prob_corr": -0.0672
+      }
+    },
+    "seconds": 7.58,
+    "debug_attempts": 0,
+    "debug_history": [],
+    "solution_sha256": "060963340bd013e5205115ee83fcca362879d992c7c23dd48214bb61feb7bd69"
+  },
+  {
+    "node_id": "05",
+    "trial_dir": "node_05",
+    "phase": "ensemble",
+    "parent_id": "00,01,02,03",
+    "family": "ensemble",
+    "reason": "Node 04's nested-OOF ensemble across 00-03 achieved the best CV (0.7368) with strong net error reductions vs each base; all four base families are diverse (linear TF-IDF, frozen embeddings+GBDT, TF-IDF SVD GBDT, DeBERTa cross-encoder). We rebuild the same leakage-free stack with per-fold fitting of a constrained non-negative logit blend + logistic meta-learner fallback so it generalizes and matches the leaderboard result.",
+    "hypothesis": "Per-fold non-negative logit-weight blending (with simplex/ridge fallback) over diverse base OOF probabilities improves pairwise-accuracy over any single member while staying leakage-free via nested OOF.",
+    "status": "failed",
+    "error": "Smoke predict did not write preds.csv and preds.npy",
+    "debug_attempts": 0,
+    "debug_history": [
+      {
+        "attempt": 0,
+        "stage": "exec",
+        "error": "Smoke predict did not write preds.csv and preds.npy"
+      }
+    ],
+    "seconds": 0.93
+  }
+]
