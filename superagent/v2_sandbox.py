@@ -159,12 +159,20 @@ def run_smoke_predict(
         if bad_preds:
             return {"ok": False, "error": f"Invalid predicted labels outside {sorted(valid_set)}: {bad_preds[:5]}"}
         probs_path = out_dir / "probs.npy"
-        if probs_path.exists():
-            probs = np.load(probs_path, allow_pickle=False)
-            if probs.shape != (expected_rows, len(valid_classes)):
-                return {"ok": False, "error": f"probs.npy shape mismatch: expected {(expected_rows, len(valid_classes))}, got {probs.shape}"}
-            if not np.isfinite(probs).all() or (probs < -1e-4).any() or (probs > 1.0001).any():
-                return {"ok": False, "error": "probs.npy contains NaN/Inf or out-of-range values"}
+        if not probs_path.exists():
+            return {"ok": False, "error": "Smoke predict did not write probs.npy"}
+        probs = np.load(probs_path, allow_pickle=False)
+        if probs.shape != (expected_rows, len(valid_classes)):
+            return {"ok": False, "error": f"probs.npy shape mismatch: expected {(expected_rows, len(valid_classes))}, got {probs.shape}"}
+        if not np.isfinite(probs).all() or (probs < -1e-4).any() or (probs > 1.0001).any():
+            return {"ok": False, "error": "probs.npy contains NaN/Inf or out-of-range values"}
+        if not np.allclose(probs.sum(axis=1), 1.0, atol=1e-2):
+            return {"ok": False, "error": "probs.npy rows do not sum to 1.0"}
+        if expected_rows >= 4 and float(np.max(np.std(probs, axis=0))) < 1e-5:
+            return {
+                "ok": False,
+                "error": "probs.npy is constant/degenerate across rows (verify trained fold models are persisted and loaded in --mode predict)",
+            }
     except Exception as exc:
         return {"ok": False, "error": f"Smoke predict artifact validation error: {exc}"}
     return {"ok": True, "seconds": res["seconds"]}

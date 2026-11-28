@@ -969,3 +969,149 @@ if __name__ == "__main__":
     main()
     tm = json.loads((run_out / "test_metrics.json").read_text())
     assert tm["accuracy"] >= 0.90 and audit_v2(run_out)["artifacts_valid"] is True
+
+
+def test_v2_smoke_predict_rejects_degenerate_zero_probs(tmp_path):
+    from superagent.v2_sandbox import run_smoke_predict
+
+    smoke_dir = tmp_path / "smoke"
+    smoke_dir.mkdir()
+    np.save(smoke_dir / "X_test.npy", np.zeros((6, 2), dtype=np.float32), allow_pickle=False)
+    art_dir = tmp_path / "model_artifacts"
+    art_dir.mkdir()
+
+    bad_sol = tmp_path / "bad_sol.py"
+    bad_sol.write_text(
+        "import argparse\nfrom pathlib import Path\nimport numpy as np\n"
+        "from superagent.runtime_utils import save_prediction_bundle\n"
+        "ap=argparse.ArgumentParser()\n"
+        "ap.add_argument('--mode'); ap.add_argument('--data-dir'); ap.add_argument('--artifacts-dir'); ap.add_argument('--out-dir')\n"
+        "a=ap.parse_args()\n"
+        "probs=np.zeros((6, 2), dtype=np.float32)\n"
+        "save_prediction_bundle(a.out_dir, np.zeros(6, dtype=int), probs, [0, 1])\n"
+    )
+    res_zero = run_smoke_predict(bad_sol, art_dir, smoke_dir, tmp_path / "out_zero", expected_rows=6, valid_classes=[0, 1])
+    assert res_zero["ok"] is False and "sum to 1.0" in res_zero["error"]
+
+    const_sol = tmp_path / "const_sol.py"
+    const_sol.write_text(
+        bad_sol.read_text().replace(
+            "probs=np.zeros((6, 2), dtype=np.float32)",
+            "probs=np.tile(np.array([[0.7, 0.3]], dtype=np.float32), (6, 1))",
+        )
+    )
+    res_const = run_smoke_predict(const_sol, art_dir, smoke_dir, tmp_path / "out_const", expected_rows=6, valid_classes=[0, 1])
+    assert res_const["ok"] is False and "constant/degenerate" in res_const["error"]
+
+
+def test_v2_auto_ensemble_runs_on_low_remaining_and_blends_smoothly(tmp_path, monkeypatch):
+    from superagent.v2_search import _build_auto_ensemble_code
+
+    # 1. Verify _build_auto_ensemble_code compiles and exercises log-loss + logit + threshold logic cleanly
+    ens_src = _build_auto_ensemble_code(["00", "01"], "accuracy")
+    compile(ens_src, "<auto_ensemble>", "exec")
+    assert '"logloss"' in ens_src or '"logit"' in ens_src
+
+    # 2. Verify Phase 4 auto_ensemble still runs even when Phase 2 exhausts time_budget
+    rng = np.random.default_rng(11)
+    n_dev = 60
+    X_all = rng.normal(size=(n_dev, 2)).astype(np.float32)
+    y_all = ((X_all[:, 0] + X_all[:, 1]) > 0).astype(int)
+    tdir = tmp_path / "ens_reserve_task"; tdir.mkdir()
+    np.save(tdir / "X_train.npy", X_all, allow_pickle=False)
+    np.save(tdir / "y_train.npy", y_all, allow_pickle=False)
+
+    sol_tmpl = '''import argparse, json
+from pathlib import Path
+import joblib, numpy as np
+from sklearn.linear_model import LogisticRegression
+from superagent.runtime_utils import compute_metric, encode_labels, load_dev_dataset, load_predict_inputs, save_prediction_bundle, set_seed
+
+COL = __COL__
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--mode", required=True)
+    p.add_argument("--dev-dir"); p.add_argument("--data-dir"); p.add_argument("--artifacts-dir")
+    p.add_argument("--out-dir", required=True); p.add_argument("--seed", type=int, default=3102)
+    a = p.parse_args(); set_seed(a.seed)
+    out = Path(a.out_dir); out.mkdir(parents=True, exist_ok=True)
+    if a.mode == "train":
+        X, y, folds, splits = load_dev_dataset(a.dev_dir)
+        Xv = X.to_numpy(dtype=np.float32)[:, [COL]]
+        classes = splits["classes"]; y_idx, _ = encode_labels(y, classes=classes)
+        oof = np.zeros((len(y_idx), len(classes)), dtype=np.float32)
+        art = out / "model_artifacts"; art.mkdir(exist_ok=True)
+        for f in sorted(set(folds.tolist())):
+            tr, va = folds != f, folds == f
+            clf = LogisticRegression(C=2.0, max_iter=200).fit(Xv[tr], y_idx[tr])
+            oof[va] = clf.predict_proba(Xv[va])
+            joblib.dump(clf, art / f"fold_{f}.joblib")
+        (art / "classes.json").write_text(json.dumps(classes))
+        (art / "task_spec.json").write_text(json.dumps(splits["task_spec"]))
+        np.save(out / "oof_probs.npy", oof, allow_pickle=False)
+        np.save(out / "oof_preds.npy", np.asarray([classes[i] for i in np.argmax(oof, axis=1)]), allow_pickle=False)
+        (out / "metrics.json").write_text(json.dumps({"cv_score": compute_metric(y_idx, y_prob=oof, metric=splits["metric"])}))
+    else:
+        art = Path(a.artifacts_dir)
+        spec = json.loads((art / "task_spec.json").read_text())
+        classes = json.loads((art / "classes.json").read_text())
+        X_t = load_predict_inputs(a.data_dir, spec).to_numpy(dtype=np.float32)[:, [COL]]
+        models = [joblib.load(p) for p in sorted(art.glob("fold_*.joblib"))]
+        probs = np.mean([m.predict_proba(X_t) for m in models], axis=0).astype(np.float32)
+        preds = np.asarray([classes[i] for i in np.argmax(probs, axis=1)])
+        save_prediction_bundle(out, preds, probs, classes)
+
+if __name__ == "__main__":
+    main()
+'''
+
+    import time as real_time
+    import superagent.v2_search as vs
+    exhausted = {"flag": False}
+    base_t = real_time.monotonic()
+
+    class FakeTime:
+        sleep = staticmethod(real_time.sleep)
+
+        @staticmethod
+        def monotonic():
+            return base_t + (5000.0 if exhausted["flag"] else 0.0)
+
+    monkeypatch.setattr(vs, "time", FakeTime)
+    orig_exec = vs._execute_and_debug_node
+
+    def wrapped_exec(*args, **kwargs):
+        res = orig_exec(*args, **kwargs)
+        if kwargs.get("node_id") == "01":
+            exhausted["flag"] = True
+        return res
+
+    monkeypatch.setattr(vs, "_execute_and_debug_node", wrapped_exec)
+
+    def handler(idx, sys_p, user_p):
+        if "senior ML engineer" in sys_p:
+            return {
+                "task_spec": {
+                    "format": "npy", "modality": "tabular", "metric": "accuracy", "allow_pickle": False,
+                    "train_features_path": "X_train.npy", "train_labels_path": "y_train.npy",
+                },
+                "eda_code": "import argparse\nfrom pathlib import Path\np=argparse.ArgumentParser();p.add_argument('--dev-dir');p.add_argument('--out-file');a=p.parse_args();Path(a.out_file).write_text('{}')\n",
+                "reason": "Synthetic",
+            }
+        if "Grandmaster ML/DL architect" in sys_p:
+            return {"summary": "2 cols", "paradigms": [{"family": "fam0"}, {"family": "fam1"}]}
+        n_tried = len(user_p.get("already_tried", []))
+        return {"family": f"fam{n_tried}", "reason": "Draft", "hypothesis": "H", "code": sol_tmpl.replace("__COL__", str(n_tried % 2))}
+
+    _install_mock_llm(monkeypatch, tmp_path, handler)
+    run_out = tmp_path / "run_low_rem"
+    monkeypatch.setattr(sys, "argv", [
+        "superagent", "solve", "--task-dir", str(tdir), "--output", str(run_out),
+        "--cv-folds", "3", "--draft-count", "2", "--max-trials", "4", "--ensemble-trials", "1",
+        "--time-budget", "1000", "--threads", "1",
+    ])
+    main()
+    exps = json.loads((run_out / "experiments.json").read_text())
+    assert any(n["phase"] == "ensemble" and n["status"] == "ok" for n in exps)
+    assert audit_v2(run_out)["artifacts_valid"] is True

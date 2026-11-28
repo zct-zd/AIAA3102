@@ -54,9 +54,20 @@ Output TWO blocks:
 2) A raw ```python ... ``` block containing the EDA script that reads dev files from --dev-dir and writes JSON to --out-file summarizing class balance, missing patterns, ordinal/categorical/text/image statistics, and feature engineering ideas. Keep eda_report.json concise (< 4 KB, top-10 categories per column). Do NOT embed code inside JSON and do NOT reference test files."""
 
 PLAN_SYSTEM_PROMPT = """You are a Grandmaster ML/DL architect designing a diverse research plan for a classification task.
-Given the task_spec, eda_report, and hardware inventory (CPU/RAM/GPUs with live free VRAM and util_pct), propose a research plan of 3-5 GENUINELY DIVERSE model paradigms tailored to the modality, data size, and available VRAM.
-For tabular: parse ordinal/bucketed/time semantics into numeric + categorical dual views, use strictly in-fold OOF target encoding, frequency encoding, and feature interactions across diverse families: CatBoost, LightGBM, XGBoost, and PyTorch Tabular MLP/ResNet with categorical embeddings.
-For text/text_pair: combine fast TF-IDF+Linear/SVM baselines with fine-tuned strong pretrained Transformers (prefer microsoft/deberta-v3-base or roberta-base cross-encoders with max_length>=128, 4-5 epochs, linear warmup+decay, bf16 autocast) and dense/style features + GBDT; for text_pair use deterministic 2x swap augmentation ((A,B)->y AND (B,A)->1-y) plus symmetric TTA 0.5*(p(A,B)+1-p(B,A)).
+Given the task_spec, eda_report, and hardware inventory (CPU/RAM/GPUs with live free VRAM and util_pct), propose a research plan of 4-5 GENUINELY DIVERSE model paradigms tailored to the modality, data size, and available VRAM.
+CRITICAL SCHEDULING RULE: ALWAYS order `paradigms` from fast, high-ROI baselines (priority 1, <120s) to heavier deep models (priority 3-4) so verified OOF scores and cross-family diversity are locked in early within the time budget.
+For tabular: parse ordinal/bucketed/time strings into dual numeric + categorical views, use strictly inner-KFold OOF smoothed target encoding (never leaky train-row target encoding), frequency/count encoding, and 2-way/3-way interactions across 5 diverse families ordered fast GBDTs first and PyTorch ResNet last:
+  (1) CatBoost with native cat_features and automatic combinations (max_ctr_complexity=4),
+  (2) LightGBM with native pandas Categorical dtype (NEVER drop/coerce original categoricals to NaN with pd.to_numeric!) + inner-OOF target encoding,
+  (3) XGBoost (tree_method="hist", enable_categorical=True or dual views) + multi-seed fold bagging,
+  (4) ExtraTrees / HistGradientBoosting / RandomForest with rich frequency + OOF-TE + ordinal features,
+  (5) PyTorch Tabular ResNet/MLP with learned categorical embeddings + standardized numerics + cosine LR.
+For text/text_pair: ALWAYS order fast-first across 4 genuinely diverse paradigms:
+  (1) Priority 1 (fast CPU, <60s): shared-vocabulary antisymmetric TF-IDF (fit ONE word TfidfVectorizer(ngram_range=(1,3), min_df=2, max_features=80000, sublinear_tf=True) + ONE char_wb TfidfVectorizer(ngram_range=(3,5), min_df=2, max_features=80000, sublinear_tf=True) on list(A)+list(B) so vec(A) and vec(B) align column-by-column; stack [vec(A)-vec(B), |vec(A)-vec(B)|, vec(A)*vec(B)] + contrastive length/punctuation/overlap features into regularized LogisticRegression + calibrated LinearSVC + SGDClassifier, fitting each fold's models ONCE per fold),
+  (2) Priority 2 (fast frozen GPU pass + CPU GBDT/linear, <120s): frozen strong pretrained sentence embeddings (e.g. BAAI/bge-base-en-v1.5 or sentence-transformers/all-mpnet-base-v2 extracted once in bf16 with no_grad then freed) combined via [eA-eB, |eA-eB|, eA*eB, cos_sim] + style/contrastive features with CatBoost/LightGBM/LogisticRegression,
+  (3) Priority 3 (fine-tuned Transformer #1): inspect live GPU util_pct and free_mb — when GPUs are busy (util_pct >= 80%) or free_mb < 10000, prefer fast strong cross-encoders (e.g. microsoft/deberta-v3-small, max_length=96..128, 3-4 epochs, 1 seed/fold, pre-tokenized once + dynamic per-batch padding, bf16 autocast, saving the best-val-accuracy epoch checkpoint per fold) instead of slow multi-seed base models; when GPUs are idle (util_pct < 50% and free_mb >= 16000), microsoft/deberta-v3-base is preferred,
+  (4) Priority 4 (fine-tuned Transformer #2): second distinct fine-tuned Transformer architecture (google/electra-base-discriminator, distilroberta-base, or distilbert-base-uncased with 3-4 epochs, 1 seed/fold, best-epoch checkpointing when GPUs are busy; or roberta-base when idle).
+  For text_pair ALWAYS use deterministic 2x swap augmentation ((A,B)->y AND (B,A)->1-y) and symmetric TTA 0.5*(p(A,B)+1-p(B,A)).
 For image: combine diverse paradigms — (1) fine-tuned modern pretrained timm CNN backbones (e.g. convnext_tiny.fb_in22k_ft_in1k, convnext_small.fb_in22k_ft_in1k, resnet34d), (2) fine-tuned Vision Transformer/Swin backbones (e.g. swin_tiny_patch4_window7_224, vit_small_patch16_224, eva02_tiny_patch14_224), and (3) frozen strong pretrained timm vision embeddings (extracted once label-free on GPU) + regularized LogisticRegression/LightGBM heads — with augmentations + horizontal-flip TTA.
 When using CUDA, respect live free VRAM: use torch.amp.autocast("cuda", dtype=torch.bfloat16) (when supported, no GradScaler needed for bf16), gradient checkpointing for large backbones, small micro-batches with gradient accumulation, and torch.cuda.empty_cache() after each fold.
 Never rely on dataset/task names. Return ONE JSON object:
@@ -70,35 +81,39 @@ SOLUTION_CONTRACT = """REQUIRED solution.py CLI CONTRACT:
    - In `--mode train`: `X, y, folds, splits = load_dev_dataset(args.dev_dir)` (`X` is already concatenated train+val aligned to `y` and `folds`! For tabular/text or csv+images it is a `pd.DataFrame` where `splits["task_spec"]["image_col"]` holds resolved image paths; for `image_folder` `list[Path]`; for image/tabular npy arrays `np.ndarray` or `pd.DataFrame`).
    - In `--mode predict`: `X_test = load_predict_inputs(args.data_dir, task_spec)` returning the exact matching structure!
    - NEVER re-implement raw file loading or train/val concatenation yourself.
-   - PATH RULE (CRITICAL): In `--mode train`, save fold models, `classes.json`, and `task_spec.json` (`splits["task_spec"]`) inside `Path(args.out_dir) / "model_artifacts"`. In `--mode predict`, `--artifacts-dir` ALREADY points directly to that `model_artifacts/` directory — read `Path(args.artifacts_dir) / "task_spec.json"` and `Path(args.artifacts_dir) / "classes.json"` directly (NEVER append an extra `"model_artifacts"` subdirectory!).
+   - PATH RULE (CRITICAL): In `--mode train`, ALWAYS persist ALL fold models/preprocessors, `classes.json`, and `task_spec.json` (`splits["task_spec"]`) inside `Path(args.out_dir) / "model_artifacts"`. In `--mode predict`, `--artifacts-dir` ALREADY points directly to that `model_artifacts/` directory — load ALL saved fold models and `Path(args.artifacts_dir) / "task_spec.json"` / `"classes.json"` directly (NEVER append an extra `"model_artifacts"` subdirectory, and NEVER return zero/constant placeholder predictions!).
    - NO SILENT FALLBACK RULE: NEVER wrap core model training/inference in broad `try/except` that silently skips a primary/neural model and falls back to a weaker baseline; let real exceptions raise so autonomous debug recovery fixes them properly.
-   - Perform ALL preprocessing, scaling, imputation, TF-IDF, target encoding, and feature engineering STRICTLY INSIDE EACH FOLD's training split!
+   - Perform ALL preprocessing, scaling, imputation, TF-IDF, target encoding, and feature engineering STRICTLY INSIDE EACH FOLD's training split! (Any target encoding on training rows MUST use inner StratifiedKFold OOF smoothing so training rows never encode their own targets.)
    - Compute out-of-fold probabilities `oof_probs` of shape `(len(y), len(classes))` float32 (columns aligned to `splits["classes"]`), and `oof_preds` of shape `(len(y),)` using original class labels from `splits["classes"]`.
    - Save in `--out-dir`:
      - `oof_probs.npy` (float32, allow_pickle=False)
      - `oof_preds.npy` (allow_pickle=False)
      - `metrics.json` (`{"cv_score": float, "fold_scores": [...], "classes": classes}`)
      - `model_artifacts/` containing saved fold models/preprocessors, `classes.json`, and `task_spec.json` (`splits["task_spec"]`).
+   - PANDAS 3.0 DTYPE RULE (CRITICAL): In pandas 3+, string columns have `StringDtype` (`"str"`), NOT `object`! NEVER detect categorical/string columns with `dtype == object` — ALWAYS use `df.select_dtypes(include=["object", "string", "category"]).columns.tolist()` (or `not pd.api.types.is_numeric_dtype(df[c])`).
+     - For CatBoost: cast EVERY `cat_features` column to plain Python `object` strings (`df[c] = df[c].fillna("__MISSING__").astype(str).astype(object)`) and pass `cat_features` explicitly to `Pool`/`fit` so no string value can ever be parsed as a numeric column.
+     - For LightGBM / XGBoost: cast EVERY non-numeric column to pandas `category` (`df[c] = df[c].fillna("__MISSING__").astype(str).astype("category")`) aligned to fold-train categories.
    - Helper notes:
      - `pick_best_device()` returns a `str` (`"cuda:0"` or `"cpu"`): wrap with `torch.device(pick_best_device())` if accessing `.type`, prefer `bf16` autocast (no GradScaler needed for bf16), save `state_dict` only, and call `torch.cuda.empty_cache()` after each fold.
-     - For CatBoost categorical columns, convert missing/mixed values cleanly to `str` (`col.fillna("__MISSING__").astype(str)`).
-     - In `--mode predict`, call `superagent.runtime_utils.save_prediction_bundle(out_dir, preds, probs, classes)`."""
+     - In `--mode predict`, call `superagent.runtime_utils.save_prediction_bundle(out_dir, preds, probs, classes)` and average predictions across ALL saved fold models."""
 
 CODEGEN_SYSTEM_PROMPT = f"""You are an autonomous Kaggle Grandmaster writing complete, clean, leak-free Python code for `solution.py`.
 {SOLUTION_CONTRACT}
 CRITICAL DRAFT RULE:
 - Implement ONLY ONE SINGLE DISTINCT MODEL FAMILY per `solution.py` (specifically the `assigned_paradigm` if provided). Do NOT build multi-family blends inside a draft node — Phase 4 handles multi-family ensembling!
-- Keep `solution.py` focused, clean, and ~100-190 lines.
+- Keep `solution.py` focused, clean, and ~120-210 lines.
 Modality best practices (apply strictly inside each CV fold):
-- Tabular: build numeric + categorical dual views from ordinal/bucketed/time strings, in-fold OOF smoothed target encoding, frequency encoding, interaction features; tune CatBoost, LightGBM, XGBoost, or Tabular MLP.
-- Text / Text-Pair: for text_pair, use deterministic 2x swap augmentation (double training rows with (A,B)->y and (B,A)->1-y) and symmetric TTA; use max_length>=128, 4-5 epochs with warmup, and prefer strong pretrained Transformers (e.g. microsoft/deberta-v3-base or roberta-base) under bf16 autocast + gradient accumulation + torch.cuda.empty_cache().
+- Tabular: build numeric + categorical dual views from ordinal/bucketed/time strings, inner-KFold OOF smoothed target encoding, frequency encoding, 2-way/3-way interaction features, and multi-seed fold bagging (2-3 seeds/fold). Keep original categorical columns as `pandas.Categorical` (for LightGBM/XGB) or explicit `astype(str).astype(object)` (for CatBoost) rather than coercing strings to NaN with `pd.to_numeric` or checking `dtype == object`.
+- Text / Text-Pair:
+  - Transformers: ALWAYS pre-tokenize once before training epochs (NEVER tokenize inside `__getitem__`) and use dynamic per-batch padding in `collate_fn` (NOT fixed `padding="max_length"`) for 3x faster GPU throughput; for text_pair use deterministic 2x swap augmentation (`list(A)+list(B)` with `y` and `1-y`), symmetric TTA, `max_length=96..128`, 3-5 epochs with 10% warmup + cosine decay, `bf16` autocast, 1 seed/fold initially (NEVER multi-seed inside a 5-fold Transformer draft when GPUs are busy `util_pct >= 80%`), ALWAYS evaluate fold-val accuracy after each epoch and save/restore the best-epoch checkpoint per fold, call `torch.cuda.empty_cache()`, and size the backbone (`deberta-v3-small`, `electra-base`, `distilbert`, vs `deberta-v3-base`) to finish all 5 folds comfortably within `< 65%` of `trial_seconds`.
+  - TF-IDF text/text_pair: fit ONE shared word `TfidfVectorizer(ngram_range=(1,3), min_df=2, max_features=80000, sublinear_tf=True)` + ONE shared char_wb `TfidfVectorizer(ngram_range=(3,5), min_df=2, max_features=80000, sublinear_tf=True)` on `list(A)+list(B)` so `[vec(A)-vec(B), |vec(A)-vec(B)|, vec(A).multiply(vec(B))]` align properly, and fit each fold's linear models EXACTLY ONCE per fold (reuse the same fitted models to predict forward & swapped val and save them directly to `model_artifacts/` — NEVER refit the same fold models multiple times!).
 - Image: handle `list[Path]` (`image_folder`), `pd.DataFrame` (`image_col`), or `np.ndarray` (`npy`) cleanly; load PIL RGB images and use strong pretrained `timm` CNN/ViT/Swin backbones (e.g. convnext_tiny.fb_in22k_ft_in1k, swin_tiny_patch4_window7_224, resnet34d) with RandomResizedCrop/HorizontalFlip/ColorJitter augmentations, cosine LR + warmup, label smoothing, bf16 mixed precision, `num_workers=4`, and horizontal-flip TTA; or frozen pretrained `timm` embeddings + LogisticRegression/LightGBM head. Budget epochs & batch size safely inside `trial_seconds`.
 Output TWO blocks:
 1) ```json
 {{"reason": string, "hypothesis": string, "family": string}}
 ```
 2) ```python
-# complete executable solution.py (~100-190 lines, single model family, no placeholders/TODOs)
+# complete executable solution.py (~120-210 lines, single model family, no placeholders/TODOs)
 ```
 Do NOT embed code inside the JSON object."""
 
@@ -131,12 +146,15 @@ Output TWO blocks (omit the python block only if action=="stop"):
 Do NOT embed code inside the JSON object."""
 
 ENSEMBLE_SYSTEM_PROMPT = f"""You are designing a leakage-free multi-paradigm ensemble `solution.py` combining successful base nodes.
+REQUIRED CLI CONTRACT:
+- `--mode train --dev-dir <dir> --out-dir <dir> --seed <int>` (NOTE: `--data-dir` is NOT passed during `--mode train`; keep `--data-dir` and `--artifacts-dir` optional!)
+- `--mode predict --data-dir <dir> --artifacts-dir <dir> --out-dir <dir>`
 Each referenced member node `NID` has been staged at `model_artifacts/members/<NID>/` (containing `oof_probs.npy`, `solution.py`, and `model_artifacts/`).
 In `--mode train`:
-- Load `oof_probs.npy` from `Path(__file__).resolve().parent / "model_artifacts/members/<NID>/oof_probs.npy"` (or fallback `<out_dir>/model_artifacts/members/<NID>/oof_probs.npy`) for chosen members.
-- CRITICAL: Fit ensemble weights / stacking meta-learner / log-odds (logit) blending / temperature calibration STRICTLY INSIDE EACH FOLD of `canonical_folds.npy` (nested OOF!), save fold meta-models/weights into `<out_dir>/model_artifacts/ensemble_meta.json` (or `.joblib`), and output strictly out-of-fold `oof_probs.npy` and `oof_preds.npy`!
+- Call `_, y, folds, splits = load_dev_dataset(args.dev_dir)` (`load_dev_dataset` ALREADY returns ALL dev rows = train+val concatenated so `len(y) == member oof_probs.shape[0]`; NEVER filter out `val` rows — run nested-OOF across all `len(y)` rows using `folds`!), and load `oof_probs.npy` from `Path(__file__).resolve().parent / "model_artifacts/members/<NID>/oof_probs.npy"` (or fallback `Path(args.out_dir) / "model_artifacts/members/<NID>/oof_probs.npy"`) for chosen members.
+- CRITICAL: Fit ensemble weights / stacking meta-learner / log-odds (logit) blending / temperature calibration STRICTLY INSIDE EACH FOLD of `folds` (nested OOF!), save fold meta-models/weights plus `classes.json` and `task_spec.json` (`splits["task_spec"]`) into `Path(args.out_dir) / "model_artifacts"`, and output strictly out-of-fold `oof_probs.npy` and `oof_preds.npy`!
 In `--mode predict`:
-- Run each member's `members/<NID>/solution.py --mode predict --data-dir <data-dir> --artifacts-dir <artifacts-dir>/members/<NID>/model_artifacts --out-dir <tmp_member_out>` via subprocess (`sys.executable`), read each member's `probs.npy`, apply the saved fold-averaged ensemble weights/meta-model, and call `save_prediction_bundle(out_dir, preds, probs, classes)`.
+- Run each member's `Path(args.artifacts_dir) / "members/<NID>/solution.py" --mode predict --data-dir <data-dir> --artifacts-dir <artifacts-dir>/members/<NID>/model_artifacts --out-dir <tmp_member_out>` via subprocess (`sys.executable`), read each member's `probs.npy`, apply the saved fold meta-models/weights, and call `save_prediction_bundle(out_dir, preds, probs, classes)`.
 Output TWO blocks:
 1) ```json
 {{"family": "ensemble", "member_ids": [list_of_member_node_ids], "reason": string, "hypothesis": string}}
@@ -300,6 +318,31 @@ def _norm_probs(p: np.ndarray) -> np.ndarray:
     return p / p.sum(axis=1, keepdims=True)
 
 
+def _apply_blend(prob_list: list[np.ndarray], w: np.ndarray, mode: str) -> np.ndarray:
+    if mode == "logit":
+        logp = np.zeros_like(prob_list[0], dtype=np.float64)
+        for wi, p in zip(w, prob_list):
+            if wi > 0:
+                logp += wi * np.log(np.clip(p, 1e-6, 1.0))
+        logp -= logp.max(axis=1, keepdims=True)
+        return _norm_probs(np.exp(logp))
+    blend = np.zeros_like(prob_list[0], dtype=np.float64)
+    for wi, p in zip(w, prob_list):
+        if wi > 0:
+            blend += wi * p
+    return _norm_probs(blend)
+
+
+def _apply_thr(probs: np.ndarray, thr: float) -> np.ndarray:
+    if probs.shape[1] != 2 or abs(float(thr) - 0.5) < 1e-6:
+        return probs
+    p1 = np.clip(probs[:, 1], 1e-6, 1.0 - 1e-6)
+    logit_p1 = np.log(p1 / (1.0 - p1))
+    logit_thr = float(np.log(float(thr) / (1.0 - float(thr))))
+    adj_p1 = 1.0 / (1.0 + np.exp(-np.clip(logit_p1 - logit_thr, -30.0, 30.0)))
+    return _norm_probs(np.stack([1.0 - adj_p1, adj_p1], axis=1))
+
+
 def _score_pair(y_idx: np.ndarray, probs: np.ndarray, classes: list) -> tuple[float, float]:
     val = compute_metric(y_idx, y_prob=probs, metric=METRIC)
     primary = val if is_higher_better(METRIC) else -val
@@ -330,13 +373,14 @@ def _select_inner_strategy(member_probs: list[np.ndarray], y_idx: np.ndarray, cl
     n_splits = max(0, min(3, int(counts.min())))
     if n_splits < 2:
         w = np.ones(m, dtype=np.float64) / m
-        return {{"type": "blend", "weights": w.tolist()}}
+        return {{"type": "blend", "mode": "prob", "weights": w.tolist(), "thr": 0.5}}
 
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     inner_splits = list(skf.split(np.zeros(len(y_idx)), y_idx))
 
     best_key = (-1e18, -1e18)
-    best_cfg = {{"type": "blend", "weights": (np.ones(m) / m).tolist()}}
+    best_cfg = {{"type": "blend", "mode": "prob", "weights": (np.ones(m) / m).tolist(), "thr": 0.5}}
+    best_inner_probs = _apply_blend(member_probs, np.ones(m, dtype=np.float64) / m, "prob")
 
     cand_weights = [np.eye(m)[i] for i in range(m)]
     cand_weights.append(np.ones(m, dtype=np.float64) / m)
@@ -347,35 +391,44 @@ def _select_inner_strategy(member_probs: list[np.ndarray], y_idx: np.ndarray, cl
                 v[i], v[j] = wi, 1.0 - wi
                 cand_weights.append(v)
 
-    def _eval_weights(w: np.ndarray) -> tuple[float, float]:
-        blend = np.zeros_like(member_probs[0])
-        for wi, p in zip(w, member_probs):
-            if wi > 0:
-                blend += wi * p
-        return _score_pair(y_idx, _norm_probs(blend), classes)
-
-    for w in cand_weights:
-        k = _eval_weights(w)
-        if k > best_key:
-            best_key, best_cfg = k, {{"type": "blend", "weights": w.tolist()}}
-
-    w_curr = np.asarray(best_cfg["weights"], dtype=np.float64)
-    for step in (0.1, 0.05, 0.02):
-        improved = True
-        while improved:
-            improved = False
-            for i in range(m):
-                for j in range(m):
-                    if i == j or w_curr[j] < step - 1e-12:
-                        continue
-                    w_try = w_curr.copy()
-                    w_try[i] += step
-                    w_try[j] = max(0.0, w_try[j] - step)
-                    w_try /= w_try.sum()
-                    k = _eval_weights(w_try)
-                    if k > best_key:
-                        best_key, w_curr, improved = k, w_try, True
-                        best_cfg = {{"type": "blend", "weights": w_curr.tolist()}}
+    for mode in ("prob", "logit"):
+        best_mode_key = (-1e18, -1e18)
+        best_mode_w = np.ones(m, dtype=np.float64) / m
+        best_ll_key = (-1e18, -1e18)
+        best_ll_w = np.ones(m, dtype=np.float64) / m
+        for w in cand_weights:
+            p_b = _apply_blend(member_probs, w, mode)
+            k = _score_pair(y_idx, p_b, classes)
+            if k > best_mode_key:
+                best_mode_key, best_mode_w = k, w.copy()
+            lk = (k[1], k[0])
+            if lk > best_ll_key:
+                best_ll_key, best_ll_w = lk, w.copy()
+        for kind, init_w, start_k in (("metric", best_mode_w, best_mode_key), ("logloss", best_ll_w, best_ll_key)):
+            w_curr = init_w.copy()
+            curr_k = start_k
+            for step in (0.1, 0.05, 0.02):
+                improved = True
+                while improved:
+                    improved = False
+                    for i in range(m):
+                        for j in range(m):
+                            if i == j or w_curr[j] < step - 1e-12:
+                                continue
+                            w_try = w_curr.copy()
+                            w_try[i] += step
+                            w_try[j] = max(0.0, w_try[j] - step)
+                            w_try /= w_try.sum()
+                            raw_k = _score_pair(y_idx, _apply_blend(member_probs, w_try, mode), classes)
+                            cmp_k = raw_k if kind == "metric" else (raw_k[1], raw_k[0])
+                            if cmp_k > curr_k:
+                                curr_k, w_curr, improved = cmp_k, w_try, True
+            p_cand = _apply_blend(member_probs, w_curr, mode)
+            cand_key = _score_pair(y_idx, p_cand, classes)
+            if cand_key > best_key:
+                best_key = cand_key
+                best_cfg = {{"type": "blend", "mode": mode, "weights": w_curr.tolist(), "thr": 0.5}}
+                best_inner_probs = p_cand
 
     if len(np.unique(y_idx)) >= 2:
         for c_val in (0.1, 0.5, 1.0):
@@ -388,9 +441,26 @@ def _select_inner_strategy(member_probs: list[np.ndarray], y_idx: np.ndarray, cl
                 clf, _ = _fit_stacker([p[itr] for p in member_probs], y_idx[itr], n_cls, c_val, seed)
                 oof_stack[iva] = _predict_stacker(clf, n_cls, [p[iva] for p in member_probs])
             if ok_inner:
-                k = _score_pair(y_idx, _norm_probs(oof_stack), classes)
+                oof_stack = _norm_probs(oof_stack)
+                k = _score_pair(y_idx, oof_stack, classes)
                 if k > best_key:
-                    best_key, best_cfg = k, {{"type": "stack", "C": c_val}}
+                    best_key = k
+                    best_cfg = {{"type": "stack", "C": c_val, "thr": 0.5}}
+                    best_inner_probs = oof_stack
+
+    best_thr = 0.5
+    if n_cls == 2 and METRIC in {{"accuracy", "balanced_accuracy", "f1_binary", "f1_macro", "f1_weighted"}}:
+        base_score = compute_metric(y_idx, y_prob=best_inner_probs, metric=METRIC)
+        best_thr_score = base_score
+        for thr in np.linspace(0.40, 0.60, 41):
+            p_adj = _apply_thr(best_inner_probs, float(thr))
+            sc = compute_metric(y_idx, y_prob=p_adj, metric=METRIC)
+            if sc > best_thr_score + 1e-9:
+                best_thr_score = sc
+                best_thr = float(thr)
+        if best_thr_score < base_score + 0.001:
+            best_thr = 0.5
+    best_cfg["thr"] = best_thr
     return best_cfg
 
 
@@ -423,18 +493,16 @@ def main():
         for f in sorted(set(folds.tolist())):
             tr, va = folds != f, folds == f
             cfg = _select_inner_strategy([p[tr] for p in member_probs], y_idx[tr], classes, args.seed + int(f))
+            thr = float(cfg.get("thr", 0.5))
             if cfg["type"] == "stack":
                 clf, _ = _fit_stacker([p[tr] for p in member_probs], y_idx[tr], n_cls, cfg["C"], args.seed + int(f))
-                pred_va = _predict_stacker(clf, n_cls, [p[va] for p in member_probs])
-                fold_metas[int(f)] = {{"type": "stack", "clf": clf, "n_classes": n_cls}}
+                pred_va = _apply_thr(_predict_stacker(clf, n_cls, [p[va] for p in member_probs]), thr)
+                fold_metas[int(f)] = {{"type": "stack", "clf": clf, "n_classes": n_cls, "thr": thr}}
             else:
                 w = np.asarray(cfg["weights"], dtype=np.float64)
-                pred_va = np.zeros((int(va.sum()), n_cls), dtype=np.float64)
-                for wi, p in zip(w, member_probs):
-                    if wi > 0:
-                        pred_va += wi * p[va]
-                pred_va = _norm_probs(pred_va)
-                fold_metas[int(f)] = {{"type": "blend", "weights": w.tolist()}}
+                mode = cfg.get("mode", "prob")
+                pred_va = _apply_thr(_apply_blend([p[va] for p in member_probs], w, mode), thr)
+                fold_metas[int(f)] = {{"type": "blend", "mode": mode, "weights": w.tolist(), "thr": thr}}
             oof_probs[va] = pred_va.astype(np.float32)
             fold_scores.append(compute_metric(y_idx[va], y_prob=pred_va, metric=METRIC))
 
@@ -489,15 +557,13 @@ def main():
         full_probs_list = [probs_by_id.get(nid, np.full_like(sample_p, 1.0 / len(classes))) for nid in member_ids]
         fold_preds = []
         for fmeta in fold_metas.values():
+            thr = float(fmeta.get("thr", 0.5))
             if fmeta["type"] == "stack":
-                fold_preds.append(_predict_stacker(fmeta["clf"], fmeta["n_classes"], full_probs_list))
+                fold_preds.append(_apply_thr(_predict_stacker(fmeta["clf"], fmeta["n_classes"], full_probs_list), thr))
             else:
                 w = np.asarray(fmeta["weights"], dtype=np.float64)
-                acc = np.zeros_like(sample_p, dtype=np.float64)
-                for wi, p in zip(w, full_probs_list):
-                    if wi > 0:
-                        acc += wi * p
-                fold_preds.append(_norm_probs(acc))
+                mode = fmeta.get("mode", "prob")
+                fold_preds.append(_apply_thr(_apply_blend(full_probs_list, w, mode), thr))
         final_probs = _norm_probs(np.mean(fold_preds, axis=0)).astype(np.float32)
         final_preds = np.asarray([classes[i] for i in np.argmax(final_probs, axis=1)])
         save_prediction_bundle(args.out_dir, final_preds, final_probs, classes)
@@ -884,6 +950,12 @@ def run_solve(args) -> None:
         smoke_dir = out / "val_smoke_data"
         budget_halted = False
 
+        ensemble_reserve = (
+            min(600.0, max(60.0, 0.15 * float(args.time_budget)))
+            if int(args.ensemble_trials) > 0 and float(args.time_budget) > 180.0
+            else 60.0
+        )
+
         # Phase 2: Multi-Paradigm Drafting
         paradigms = sorted(
             research_plan.get("paradigms") or [],
@@ -891,10 +963,17 @@ def run_solve(args) -> None:
         )
         draft_target = min(int(args.draft_count), int(args.max_trials))
         for d_idx in range(draft_target):
-            if remaining() < 60:
+            has_ok = any(n.get("status") == "ok" for n in nodes)
+            if remaining() < (ensemble_reserve if has_ok else 60):
                 break
             node_id = f"{len(nodes):02d}"
             assigned = paradigms[d_idx] if d_idx < len(paradigms) else None
+            settings_p2 = dict(settings)
+            if remaining() > ensemble_reserve + 60:
+                settings_p2["trial_seconds"] = max(
+                    60,
+                    min(int(settings["trial_seconds"]), int(remaining() - ensemble_reserve + 30)),
+                )
             try:
                 proposal = llm.call_json(
                     CODEGEN_SYSTEM_PROMPT,
@@ -906,7 +985,7 @@ def run_solve(args) -> None:
                         "eda_report": compact_eda,
                         "already_tried": [{"node_id": n["node_id"], "family": n["family"], "status": n["status"]} for n in nodes],
                         "hardware": {"gpus": gpu_inventory(), "threads": args.threads},
-                        "trial_seconds": int(settings["trial_seconds"]),
+                        "trial_seconds": int(settings_p2["trial_seconds"]),
                     },
                     role_tag=f"draft_{node_id}",
                     code_key="code",
@@ -945,7 +1024,7 @@ def run_solve(args) -> None:
                 task_dir=task_dir,
                 llm=llm,
                 journal=journal,
-                settings=settings,
+                settings=settings_p2,
                 remaining_fn=remaining,
                 existing_nodes=nodes,
             )
@@ -960,11 +1039,6 @@ def run_solve(args) -> None:
             )
 
         # Phase 3: Diagnostic-Driven Iterative Refinement
-        ensemble_reserve = (
-            min(600.0, max(60.0, 0.15 * float(args.time_budget)))
-            if int(args.ensemble_trials) > 0 and float(args.time_budget) > 180.0
-            else 60.0
-        )
         invalid_search_streak = 0
         while not budget_halted and len(nodes) < int(args.max_trials) and remaining() > ensemble_reserve:
             ok_nodes = [n for n in nodes if n.get("status") == "ok"]
@@ -978,7 +1052,8 @@ def run_solve(args) -> None:
                 nid = entry["node_id"]
                 fam = entry["family"]
                 if nid == best_node["node_id"] or (fam not in seen_families and len(candidate_codes) < 3):
-                    candidate_codes[nid] = (out / nodes_by_id[nid]["trial_dir"] / "solution.py").read_text()[:12000]
+                    limit = 24000 if nid == best_node["node_id"] else 16000
+                    candidate_codes[nid] = (out / nodes_by_id[nid]["trial_dir"] / "solution.py").read_text()[:limit]
                     seen_families.add(fam)
             try:
                 decision = llm.call_json(
@@ -1065,7 +1140,7 @@ def run_solve(args) -> None:
 
         # Phase 4: Autonomous Multi-Paradigm Ensembling (deterministic nested-OOF + LLM custom ensemble)
         ok_base = [n for n in nodes if n.get("status") == "ok" and n.get("family") != "ensemble"]
-        if int(args.ensemble_trials) > 0 and len(ok_base) >= 2 and remaining() > 30:
+        if int(args.ensemble_trials) > 0 and len(ok_base) >= 2:
             ranked_base = sorted(ok_base, key=lambda n: _score_key(n, higher_better), reverse=True)
             diverse_members = []
             seen_fams = set()
@@ -1073,12 +1148,23 @@ def run_solve(args) -> None:
                 if cand["family"] not in seen_fams:
                     diverse_members.append(cand["node_id"])
                     seen_fams.add(cand["family"])
-                if len(diverse_members) >= 5:
+                if len(diverse_members) >= 6:
                     break
+            top_nid = ranked_base[0]["node_id"]
+            top_fam = ranked_base[0]["family"]
+            for cand in ranked_base[1:]:
+                if len(diverse_members) >= 6:
+                    break
+                if cand["node_id"] not in diverse_members and cand["family"] == top_fam:
+                    corr = cand.get("comparison", {}).get(top_nid, {}).get("oof_prob_corr", 1.0)
+                    if corr < 0.985:
+                        diverse_members.append(cand["node_id"])
+                        break
             if len(diverse_members) < 2:
                 diverse_members = [c["node_id"] for c in ranked_base[:2]]
             node_id = f"{len(nodes):02d}"
             auto_code = _build_auto_ensemble_code(diverse_members, splits_meta["metric"])
+            auto_settings = dict(settings, trial_seconds=min(int(settings["trial_seconds"]), 300), max_debug_retries=0)
             auto_node = _execute_and_debug_node(
                 node_id=node_id,
                 phase="ensemble",
@@ -1099,8 +1185,8 @@ def run_solve(args) -> None:
                 task_dir=task_dir,
                 llm=llm,
                 journal=journal,
-                settings=settings,
-                remaining_fn=remaining,
+                settings=auto_settings,
+                remaining_fn=lambda: max(remaining(), 180.0),
                 existing_nodes=nodes,
             )
             nodes.append(auto_node)
